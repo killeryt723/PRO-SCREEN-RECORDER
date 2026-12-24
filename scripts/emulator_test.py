@@ -36,7 +36,7 @@ def tap(pattern, tries=10):
             if text and re.fullmatch(pattern, html.unescape(text.group(1)), re.I):
                 x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
                 shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-                return
+                return time.time()
         time.sleep(2)
     shot("failure")
     sys.exit(f"Not found on screen: {pattern}")
@@ -57,14 +57,16 @@ open_tab(2)
 tap("START RECORDING")
 time.sleep(4)
 shot("consent")
-tap("Start now|Start")
+started = tap("Start now|Start")
 time.sleep(4)
 shot("6_recording")
-tap("Pause")
+paused = tap("Pause")
 time.sleep(3)
-tap("Resume")
+resumed = tap("Resume")
 time.sleep(4)
-tap("Stop & save")
+shot("before_stop")
+stopped = tap("Stop & save")
+expected = (paused - started) + (stopped - resumed)
 time.sleep(8)
 shot("7_saved")
 
@@ -77,9 +79,13 @@ probe = subprocess.run(
     ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,duration", "-of", "compact", "shots/test.mp4"],
     check=True, capture_output=True, text=True,
 ).stdout
+probe += f"expected_seconds={expected:.1f}\n"
 open("shots/probe.txt", "w").write(probe)
 print(probe)
 if "codec_type=video" not in probe or "codec_type=audio" not in probe:
     sys.exit("Recording lacks a video or audio track")
+lengths = [float(v) for v in re.findall(r"duration=([\d.]+)", probe)]
+if max(lengths) - min(lengths) > 1.5 or abs(max(lengths) - expected) > 4:
+    sys.exit("Audio, video and elapsed time do not match")
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     sys.exit("The app crashed or stopped responding")

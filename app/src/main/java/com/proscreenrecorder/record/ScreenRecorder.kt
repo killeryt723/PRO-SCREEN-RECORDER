@@ -135,6 +135,12 @@ class ScreenRecorder(
 
     /** Finalises the file. Returns false if nothing usable was written. */
     fun stop(): Boolean {
+        // A static screen sends no new frames, so the video would end early. Ask for a last one.
+        runCatching {
+            display?.surface = null
+            display?.surface = surface
+            Thread.sleep(200)
+        }
         stopRequestedAt = System.nanoTime()
         audio?.stop()
         runCatching { codec.signalEndOfInputStream() }
