@@ -1,4 +1,5 @@
 """Runs on a CI emulator: screenshots each screen, then records a short clip."""
+import html
 import re
 import subprocess
 import sys
@@ -32,7 +33,7 @@ def tap(pattern, tries=10):
         xml = shell("cat /sdcard/ui.xml")
         for node in re.findall(r"<node [^>]*>", xml):
             text = re.search(r' text="([^"]*)"', node)
-            if text and re.fullmatch(pattern, text.group(1), re.I):
+            if text and re.fullmatch(pattern, html.unescape(text.group(1)), re.I):
                 x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
                 shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
                 return
