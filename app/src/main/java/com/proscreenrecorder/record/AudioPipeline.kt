@@ -89,6 +89,7 @@ class AudioPipeline(
         val stamp = AudioTimestamp()
         var framesRead = 0L
         var anchorUs = -1L
+        var lastPtsUs = 0L
 
         while (running) {
             val n = sources[0].first.read(first, 0, size)
@@ -117,10 +118,13 @@ class AudioPipeline(
             anchorUs += if (kotlin.math.abs(error) > 200_000) error else error / 100
             framesRead += frames
 
-            clock.adjust(anchorUs + byCount)?.let { feed(mixed, n, it, 0) }
+            clock.adjust(anchorUs + byCount)?.let {
+                lastPtsUs = it
+                feed(mixed, n, it, 0)
+            }
             drain(info, false)
         }
-        feed(mixed, 0, clock.adjust(System.nanoTime() / 1000) ?: 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        feed(mixed, 0, clock.adjust(System.nanoTime() / 1000) ?: lastPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         drain(info, true)
     }
 

@@ -4,20 +4,19 @@ Offline-first Android screen recorder (Kotlin, Jetpack Compose). Android 10+.
 
 ## Build
 
-Every push runs GitHub Actions: unit tests, lint and a debug APK.
-Download it from **Actions > latest run > Artifacts**.
-Locally: JDK 17, Android SDK 36, Gradle 8.14.3, then `gradle assembleDebug`.
+Every push to `main` runs tests, lint and an emulator recording test. If all pass,
+a test APK is published under **Releases** as a pre-release. Screenshots from that
+run are in the `ci-shots` branch.
 
-Debug APKs from different CI runs are signed with different keys, so uninstall
-the old one before installing a new one (this removes the app's private recordings).
-
-## In this version (0.1.0)
+## In this version (0.2.0)
 
 - Start, pause, resume, stop; notification controls
 - H.264 through MediaCodec; 720p to 1440p, 30/60 FPS, limited by the encoder
 - System audio, microphone, both, or none; AAC 48 kHz
 - App-private library plus separate Gallery export; play, share, delete
 - Eight theme presets with preview
+- Home with detected device specs; Videos, Record, Tools and Settings tabs
+- Single app capture through the Android 14+ system prompt
 
 ## Not done yet
 

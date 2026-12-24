@@ -1,6 +1,7 @@
 package com.proscreenrecorder.ui
 
 import android.net.Uri
+import android.os.Build
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.MediaController
@@ -25,13 +26,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,23 +43,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.proscreenrecorder.BuildConfig
+import com.proscreenrecorder.data.DeviceInfo
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.data.Recording
-import com.proscreenrecorder.record.AudioMode
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderState
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun Screen(title: String, content: @Composable () -> Unit) {
+fun Screen(title: String?, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        title?.let { Text(it, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
         content()
     }
 }
@@ -70,56 +68,6 @@ private fun Heading(text: String) = Text(text, fontWeight = FontWeight.SemiBold,
 
 @Composable
 private fun Muted(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-fun HomeScreen(config: RecordConfig, onStart: () -> Unit, onControl: (String) -> Unit) {
-    val context = LocalContext.current
-    var elapsed by remember { mutableLongStateOf(0) }
-    LaunchedEffect(RecorderState.recording, RecorderState.paused) {
-        do {
-            elapsed = RecorderState.elapsedMs()
-            delay(500)
-        } while (RecorderState.recording && !RecorderState.paused)
-    }
-    Screen("Pro Screen Recorder") {
-        GlowCard {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Heading(
-                    when {
-                        RecorderState.saving -> "Saving…"
-                        RecorderState.paused -> "Paused"
-                        RecorderState.recording -> "Recording"
-                        else -> "Ready to record"
-                    },
-                )
-                Text(DateUtils.formatElapsedTime(elapsed / 1000), fontSize = 46.sp, fontWeight = FontWeight.Light)
-                Spacer(Modifier.height(8.dp))
-                if (RecorderState.recording) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = { onControl(if (RecorderState.paused) "resume" else "pause") }) {
-                            Text(if (RecorderState.paused) "Resume" else "Pause")
-                        }
-                        Button(onClick = { onControl("stop") }) { Text("Stop") }
-                    }
-                } else {
-                    Button(onClick = onStart, enabled = !RecorderState.saving, modifier = Modifier.fillMaxWidth()) {
-                        Text("Start Recording", fontSize = 18.sp)
-                    }
-                }
-            }
-        }
-        RecorderState.message?.let { GlowCard { Text(it) } }
-        GlowCard {
-            Heading("Current setup")
-            Muted("Up to ${config.shortSide}p · ${config.fps} FPS · ${config.mbps} Mbps")
-            Muted("Audio: ${config.audio.label}")
-            Muted("Free storage: ${Formatter.formatFileSize(context, Library(context).freeBytes())}")
-        }
-        if (Library(context).freeBytes() < 1_000_000_000L) {
-            GlowCard { Text("Low storage: under 1 GB free. Long recordings may fail.") }
-        }
-    }
-}
 
 @Composable
 private fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
@@ -144,19 +92,6 @@ fun SettingsScreen(config: RecordConfig, preset: Preset, onConfig: (RecordConfig
             Choices(listOf(30, 60), config.fps, { "$it FPS" }) { onConfig(config.copy(fps = it)) }
             Muted("Bitrate")
             Choices(listOf(4, 8, 16), config.mbps, { "$it Mbps" }) { onConfig(config.copy(mbps = it)) }
-        }
-        GlowCard {
-            Heading("Audio")
-            Choices(AudioMode.entries, config.audio, { it.label }) { onConfig(config.copy(audio = it)) }
-            Muted("Some apps block internal audio capture; their sound will be silent.")
-            if (config.audio.usesSystem) {
-                Muted("System volume")
-                Slider(config.systemGain, { onConfig(config.copy(systemGain = it)) }, valueRange = 0f..2f)
-            }
-            if (config.audio.usesMic) {
-                Muted("Mic volume")
-                Slider(config.micGain, { onConfig(config.copy(micGain = it)) }, valueRange = 0f..2f)
-            }
         }
         GlowCard {
             Heading("Theme Studio")
@@ -200,7 +135,7 @@ fun LibraryScreen(onPlay: (File) -> Unit) {
         items = withContext(Dispatchers.IO) { library.list() }
     }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text("Library", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+        item { Text("Videos", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
         if (items?.isEmpty() == true) item { GlowCard { Text("No recordings yet.") } }
         items(items.orEmpty(), key = { it.file.name }) { r ->
             GlowCard {
@@ -229,6 +164,28 @@ fun LibraryScreen(onPlay: (File) -> Unit) {
             confirmButton = { Button(onClick = { r.file.delete(); delete = null; version++ }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+fun ToolsScreen() {
+    val context = LocalContext.current
+    val support = remember { DeviceInfo.encoderSupport() }
+    Screen("Tools") {
+        GlowCard {
+            Heading("Encoder check (H.264)")
+            Muted("What this phone's encoder says it accepts. Not a performance test.")
+            support.forEach { (name, ok) -> Text((if (ok) "✓  " else "✗  ") + name) }
+        }
+        GlowCard {
+            Heading("Capture features")
+            Text("✓  Internal audio (apps may block it)")
+            Text(if (Build.VERSION.SDK_INT >= 34) "✓  Single app capture" else "✗  Single app capture (Android 14+)")
+        }
+        GlowCard {
+            Heading("Storage")
+            Muted("${Formatter.formatFileSize(context, Library(context).freeBytes())} free")
+        }
     }
 }
 

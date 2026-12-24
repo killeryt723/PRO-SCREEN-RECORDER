@@ -1,0 +1,248 @@
+package com.proscreenrecorder.ui
+
+import android.text.format.DateUtils
+import android.text.format.Formatter
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.proscreenrecorder.R
+import com.proscreenrecorder.data.DeviceInfo
+import com.proscreenrecorder.data.Library
+import com.proscreenrecorder.record.RecordConfig
+import com.proscreenrecorder.record.RecorderState
+
+private val Orange = Color(0xFFF07C00)
+private val Purple = Color(0xFF8B3FE0)
+private val Teal = Color(0xFF0E8F83)
+
+/** Card washed with a feature colour on top of the current theme's surface. */
+@Composable
+fun TintCard(accent: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val p = LocalPreset.current
+    val base = p.surface.compositeOver(p.backgroundTop)
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(p.glow.dp, p.shape, ambientColor = accent, spotColor = accent)
+            .clip(p.shape)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.16f).compositeOver(base), base)))
+            .border(1.dp, accent.copy(alpha = 0.35f), p.shape)
+            .padding(16.dp),
+    ) { content() }
+}
+
+@Composable
+private fun IconTile(@DrawableRes icon: Int, accent: Color, size: Int) {
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp))
+            .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.25f), accent))),
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size((size / 2).dp), tint = Color.White) }
+}
+
+@Composable
+private fun FeatureCard(
+    accent: Color,
+    @DrawableRes icon: Int,
+    title: String,
+    subtitle: String,
+    chips: List<String>,
+    action: String,
+    onClick: () -> Unit,
+) {
+    TintCard(accent) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, accent, 60)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            chips.forEach {
+                Text(
+                    it, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                )
+            }
+        }
+        GradientButton(action, accent, onClick)
+    }
+}
+
+@Composable
+fun GradientButton(text: String, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
+            .background(Brush.horizontalGradient(listOf(lerp(accent, Color.Black, 0.12f), lerp(accent, Color.Black, 0.3f))))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+}
+
+@Composable
+private fun Spec(label: String, value: String, modifier: Modifier) {
+    val accent = Teal
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.07f))
+            .border(1.dp, accent.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PhoneArt(accent: Color) {
+    Canvas(Modifier.size(64.dp, 132.dp)) {
+        val r = CornerRadius(12.dp.toPx())
+        drawRoundRect(Color(0xFF10151F), cornerRadius = r)
+        val inset = 4.dp.toPx()
+        drawRoundRect(
+            Brush.linearGradient(listOf(Color(0xFF07121F), accent, Color(0xFF07121F))),
+            Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), CornerRadius(9.dp.toPx()),
+        )
+        drawCircle(Color.Black, 2.5.dp.toPx(), Offset(size.width / 2, 10.dp.toPx()))
+    }
+}
+
+@Composable
+fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, onVideos: () -> Unit) {
+    val context = LocalContext.current
+    val device = remember { DeviceInfo.read(context) }
+    val free = Formatter.formatFileSize(context, Library(context).freeBytes())
+    val p = LocalPreset.current
+    Screen(null) {
+        GlowCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(R.drawable.ic_record, p.primary, 44)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Pro Screen", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                    Text("RECORDER", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = p.primary, letterSpacing = 3.sp)
+                }
+                Text(
+                    if (RecorderState.recording) "● " + if (RecorderState.paused) "Paused" else "Recording" else "Offline ready",
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.border(1.dp, p.primary.copy(alpha = 0.5f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+        RecorderState.message?.let { GlowCard { Text(it) } }
+        TintCard(Teal) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_phone), null, tint = p.primary)
+                Spacer(Modifier.width(10.dp))
+                Text("MY DEVICE", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp, color = p.primary)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                PhoneArt(p.primary)
+                listOf(
+                    listOf("Model" to device.model, "CPU" to device.cpu, "RAM" to device.ram),
+                    listOf("Display" to device.display, "Refresh" to device.refresh, "OS" to device.os),
+                ).forEach { column ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        column.forEach { (label, value) -> Spec(label, value, Modifier.fillMaxWidth()) }
+                    }
+                }
+            }
+        }
+        FeatureCard(
+            Orange, R.drawable.ic_record, "SCREEN RECORD", "Full screen or a single app",
+            listOf("Up to ${config.shortSide}p", "${config.fps} FPS", "${config.mbps} Mbps"),
+            if (RecorderState.recording) "OPEN RECORDING CONTROLS  →" else "SET UP & RECORD  →", onRecord,
+        )
+        FeatureCard(
+            Purple, R.drawable.ic_mic, "AUDIO SOURCE", "Game sound, your voice, or both",
+            listOf(config.audio.label), "CHOOSE AUDIO  →", onAudio,
+        )
+        FeatureCard(
+            Teal, R.drawable.ic_videos, "MY VIDEOS", "Play and share your recordings",
+            listOf("$free free"), "OPEN VIDEOS  →", onVideos,
+        )
+    }
+}
+
+/** Bottom bar with a raised Record button in the middle. */
+@Composable
+fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    val p = LocalPreset.current
+    val items = listOf(
+        "Home" to R.drawable.ic_home, "Videos" to R.drawable.ic_videos, "Record" to R.drawable.ic_record,
+        "Tools" to R.drawable.ic_tools, "Settings" to R.drawable.ic_settings,
+    )
+    Row(
+        Modifier.fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .background(p.surface.compositeOver(p.backgroundTop))
+            .navigationBarsPadding()
+            .height(72.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { i, (name, icon) ->
+            val color = if (selected == i) p.primary else p.muted
+            Column(
+                Modifier.weight(1f).clickable(role = Role.Tab) { onSelect(i) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (i == 2) {
+                    Box(
+                        Modifier.offset(y = (-10).dp).size(58.dp)
+                            .shadow(12.dp, CircleShape, spotColor = p.primary)
+                            .background(Brush.linearGradient(listOf(p.primary, lerp(p.primary, Purple, 0.6f))), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(painterResource(icon), "Record", Modifier.size(32.dp), tint = Color.White) }
+                } else {
+                    Icon(painterResource(icon), null, tint = color)
+                    Text(name, fontSize = 11.sp, color = color, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+fun formatTime(ms: Long): String = DateUtils.formatElapsedTime(ms / 1000)

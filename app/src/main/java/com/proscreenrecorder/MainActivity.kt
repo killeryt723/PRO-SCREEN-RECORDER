@@ -1,6 +1,7 @@
 package com.proscreenrecorder
 
 import android.Manifest
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -12,10 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +28,9 @@ import androidx.core.view.WindowCompat
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderService
 import com.proscreenrecorder.ui.AppTheme
+import com.proscreenrecorder.ui.BottomBar
+import com.proscreenrecorder.ui.RecordScreen
+import com.proscreenrecorder.ui.ToolsScreen
 import com.proscreenrecorder.ui.HomeScreen
 import com.proscreenrecorder.ui.LibraryScreen
 import com.proscreenrecorder.ui.PlayerScreen
@@ -53,8 +54,15 @@ class MainActivity : ComponentActivity() {
             mutableStateOf(Presets.firstOrNull { it.id == prefs.getString("id", null) } ?: Presets[0])
         }
         var config by remember { mutableStateOf(RecordConfig.load(context)) }
-        var tab by rememberSaveable { mutableStateOf(0) }
+        // Debug builds accept a start tab so CI can screenshot each screen.
+        val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
+        var tab by rememberSaveable { mutableStateOf(first) }
         var playing by remember { mutableStateOf<File?>(null) }
+
+        fun update(value: RecordConfig) {
+            config = value
+            value.save(context)
+        }
 
         val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
@@ -66,8 +74,19 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        fun requestCapture() =
-            capture.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+        fun requestCapture() {
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            val request = if (Build.VERSION.SDK_INT >= 34) {
+                // Android shows the "single app" choice only for the user-choice configuration.
+                manager.createScreenCaptureIntent(
+                    if (config.singleApp) MediaProjectionConfig.createConfigForUserChoice()
+                    else MediaProjectionConfig.createConfigForDefaultDisplay(),
+                )
+            } else {
+                manager.createScreenCaptureIntent()
+            }
+            capture.launch(request)
+        }
 
         // Whatever the user answers, continue; the service records without audio if denied.
         val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -93,18 +112,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentColor = preset.text,
-                    bottomBar = {
-                        NavigationBar {
-                            listOf("Home" to "◉", "Library" to "▤", "Settings" to "⚙").forEachIndexed { i, (name, icon) ->
-                                NavigationBarItem(
-                                    selected = tab == i,
-                                    onClick = { tab = i; playing = null },
-                                    icon = { Text(icon) },
-                                    label = { Text(name) },
-                                )
-                            }
-                        }
-                    },
+                    bottomBar = { BottomBar(tab) { tab = it; playing = null } },
                 ) { padding ->
                     Box(Modifier.padding(padding)) {
                         val file = playing
@@ -113,13 +121,15 @@ class MainActivity : ComponentActivity() {
                                 BackHandler { playing = null }
                                 PlayerScreen(file) { playing = null }
                             }
-                            tab == 0 -> HomeScreen(config, ::start) { action ->
+                            tab == 0 -> HomeScreen(config, { tab = 2 }, { tab = 2 }, { tab = 1 })
+                            tab == 1 -> LibraryScreen { playing = it }
+                            tab == 2 -> RecordScreen(config, ::update, ::start) { action ->
                                 startService(RecorderService.intent(context, action))
                             }
-                            tab == 1 -> LibraryScreen { playing = it }
+                            tab == 3 -> ToolsScreen()
                             else -> SettingsScreen(
                                 config, preset,
-                                onConfig = { config = it; it.save(context) },
+                                onConfig = ::update,
                                 onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
                             )
                         }

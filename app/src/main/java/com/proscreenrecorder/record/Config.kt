@@ -16,12 +16,14 @@ data class RecordConfig(
     val audio: AudioMode = AudioMode.SYSTEM,
     val micGain: Float = 1f,
     val systemGain: Float = 1f,
+    val singleApp: Boolean = false,
 ) {
     fun save(context: Context) {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
             .putInt("shortSide", shortSide).putInt("fps", fps).putInt("mbps", mbps)
             .putString("audio", audio.name)
             .putFloat("micGain", micGain).putFloat("systemGain", systemGain)
+            .putBoolean("singleApp", singleApp)
             .apply()
     }
 
@@ -36,6 +38,7 @@ data class RecordConfig(
                 AudioMode.entries.firstOrNull { it.name == p.getString("audio", null) } ?: d.audio,
                 p.getFloat("micGain", d.micGain),
                 p.getFloat("systemGain", d.systemGain),
+                p.getBoolean("singleApp", d.singleApp),
             )
         }
     }

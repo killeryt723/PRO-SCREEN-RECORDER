@@ -1,0 +1,142 @@
+package com.proscreenrecorder.ui
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.proscreenrecorder.R
+import com.proscreenrecorder.record.AudioMode
+import com.proscreenrecorder.record.RecordConfig
+import com.proscreenrecorder.record.RecorderState
+import kotlinx.coroutines.delay
+
+@Composable
+private fun Option(selected: Boolean, enabled: Boolean, icon: Int, title: String, detail: String, onClick: () -> Unit) {
+    val p = LocalPreset.current
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(shape)
+            .background(p.primary.copy(alpha = if (selected) 0.14f else 0.04f))
+            .border(if (selected) 2.dp else 1.dp, p.primary.copy(alpha = if (selected) 1f else 0.2f), shape)
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, tint = if (enabled) p.primary else p.muted)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, color = if (enabled) p.text else p.muted)
+            Text(detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RadioButton(selected, onClick = null, enabled = enabled)
+    }
+}
+
+@Composable
+fun RecordScreen(
+    config: RecordConfig,
+    onConfig: (RecordConfig) -> Unit,
+    onStart: () -> Unit,
+    onControl: (String) -> Unit,
+) {
+    var elapsed by remember { mutableLongStateOf(0) }
+    LaunchedEffect(RecorderState.recording, RecorderState.paused) {
+        do {
+            elapsed = RecorderState.elapsedMs()
+            delay(500)
+        } while (RecorderState.recording && !RecorderState.paused)
+    }
+    val singleAppSupported = Build.VERSION.SDK_INT >= 34
+    Screen("Record") {
+        GlowCard {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    when {
+                        RecorderState.saving -> "Saving…"
+                        RecorderState.paused -> "Paused"
+                        RecorderState.recording -> "● Recording"
+                        else -> "Ready to record"
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(formatTime(elapsed), fontSize = 56.sp, fontWeight = FontWeight.Light)
+                Spacer(Modifier.height(8.dp))
+                if (RecorderState.recording) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { onControl(if (RecorderState.paused) "resume" else "pause") }) {
+                            Text(if (RecorderState.paused) "Resume" else "Pause")
+                        }
+                        OutlinedButton(onClick = { onControl("stop") }) { Text("Stop & save") }
+                    }
+                } else {
+                    GradientButton("START RECORDING", Color(0xFFE5484D), onStart, enabled = !RecorderState.saving)
+                }
+            }
+        }
+        RecorderState.message?.let { GlowCard { Text(it) } }
+        if (!RecorderState.recording) {
+            GlowCard {
+                Text("Capture", fontWeight = FontWeight.Bold)
+                val single = config.singleApp && singleAppSupported
+                Option(!single, true, R.drawable.ic_phone, "Full screen", "Everything shown on your phone") {
+                    onConfig(config.copy(singleApp = false))
+                }
+                Option(
+                    single, singleAppSupported, R.drawable.ic_tools, "Single app",
+                    if (singleAppSupported) "In Android's prompt, choose \"A single app\", then pick the app"
+                    else "Needs Android 14 or newer",
+                ) { onConfig(config.copy(singleApp = true)) }
+            }
+            GlowCard {
+                Text("Microphone & audio", fontWeight = FontWeight.Bold)
+                AudioMode.entries.forEach { mode ->
+                    val (icon, detail) = when (mode) {
+                        AudioMode.BOTH -> R.drawable.ic_mic to "App sound mixed with your voice"
+                        AudioMode.SYSTEM -> R.drawable.ic_speaker to "Sound from apps that allow capture"
+                        AudioMode.MIC -> R.drawable.ic_mic to "Your voice and surroundings"
+                        AudioMode.NONE -> R.drawable.ic_mute to "Video without sound"
+                    }
+                    Option(config.audio == mode, true, icon, mode.label, detail) { onConfig(config.copy(audio = mode)) }
+                }
+                if (config.audio.usesSystem) {
+                    Text("System volume ${(config.systemGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
+                    Slider(config.systemGain, { onConfig(config.copy(systemGain = it)) }, valueRange = 0f..2f)
+                }
+                if (config.audio.usesMic) {
+                    Text("Mic volume ${(config.micGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
+                    Slider(config.micGain, { onConfig(config.copy(micGain = it)) }, valueRange = 0f..2f)
+                }
+            }
+        }
+    }
+}

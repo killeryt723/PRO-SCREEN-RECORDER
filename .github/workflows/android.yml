@@ -2,16 +2,17 @@ name: Android build
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,9 +22,47 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
+      # Keeps one test signing key between runs so a new test APK can update the old one.
+      - uses: actions/cache@v4
         with:
-          name: ProScreenRecorder-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          path: ~/.android/debug.keystore
+          key: test-signing-key-v1
+      - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          mkdir -p shots
+      - name: Emulator screenshots and recording test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: python3 scripts/emulator_test.py
+      - name: Save screenshots to the ci-shots branch
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          [ -n "$(ls shots 2>/dev/null)" ] || exit 0
+          cd shots
+          git init -q
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add .
+          git commit -qm "Screenshots for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:ci-shots
+      - name: Publish test pre-release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="ProScreenRecorder-0.2.0-test.${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          gh release create "v0.2.0-test.${GITHUB_RUN_NUMBER}" "$apk" \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "TEST BUILD 0.2.0-test.${GITHUB_RUN_NUMBER} (pre-release)" \
+            --notes "Test build, not stable. Debug-signed. Passed unit tests, lint and an emulator recording test (full screen). Not yet verified on a physical phone. If Android refuses to update an older build, uninstall it first; app-private recordings are then removed."
