@@ -1,0 +1,29 @@
+package com.proscreenrecorder.record
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class MediaTest {
+    @Test
+    fun pausedTimeIsRemoved() {
+        val clock = PauseClock()
+        clock.pause(1_000)
+        clock.resume(3_000)
+        clock.pause(5_000)
+        assertEquals(500L, clock.adjust(500))
+        assertNull(clock.adjust(2_000))
+        assertEquals(2_000L, clock.adjust(4_000))
+        assertNull(clock.adjust(6_000))
+        clock.resume(7_000)
+        assertEquals(4_000L, clock.adjust(8_000))
+    }
+
+    @Test
+    fun mixAppliesGainAndClips() {
+        val out = ShortArray(3)
+        Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)
+        assertArrayEquals(shortArrayOf(1500, Short.MAX_VALUE, Short.MIN_VALUE), out)
+    }
+}

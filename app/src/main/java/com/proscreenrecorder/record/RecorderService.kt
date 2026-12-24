@@ -1,0 +1,168 @@
+package com.proscreenrecorder.record
+
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.proscreenrecorder.data.Library
+import java.io.File
+import kotlin.concurrent.thread
+
+/** UI-visible recording state. */
+object RecorderState {
+    var recording by mutableStateOf(false)
+    var paused by mutableStateOf(false)
+    var saving by mutableStateOf(false)
+    var message by mutableStateOf<String?>(null)
+    private var startedAt = 0L
+    private var pausedAt = 0L
+
+    fun begin() { startedAt = SystemClock.elapsedRealtime(); recording = true; paused = false }
+    fun pause() { pausedAt = SystemClock.elapsedRealtime(); paused = true }
+    fun resume() { startedAt += SystemClock.elapsedRealtime() - pausedAt; paused = false }
+    fun elapsedMs(): Long = when {
+        !recording -> 0
+        paused -> pausedAt - startedAt
+        else -> SystemClock.elapsedRealtime() - startedAt
+    }
+}
+
+class RecorderService : Service() {
+    private var recorder: ScreenRecorder? = null
+    private var projection: MediaProjection? = null
+    private var file: File? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            START -> start(intent)
+            PAUSE -> recorder?.let { it.pause(); RecorderState.pause(); notifyState() }
+            RESUME -> recorder?.let { it.resume(); RecorderState.resume(); notifyState() }
+            STOP -> finish()
+        }
+        if (recorder == null && !RecorderState.saving) stopSelf()
+        return START_NOT_STICKY
+    }
+
+    private fun start(intent: Intent) {
+        if (recorder != null || RecorderState.saving) return
+        RecorderState.message = null
+        var config = RecordConfig.load(this)
+        val micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        var note: String? = null
+        if (config.audio != AudioMode.NONE && !micAllowed) {
+            config = config.copy(audio = AudioMode.NONE)
+            note = "Audio permission denied: recording without audio"
+        }
+        try {
+            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            if (config.audio.usesMic && android.os.Build.VERSION.SDK_INT >= 30) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            startForeground(ID, notification(), type)
+
+            @Suppress("DEPRECATION")
+            val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)!!
+            val p = getSystemService(MediaProjectionManager::class.java)
+                .getMediaProjection(intent.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED), data)!!
+            projection = p
+            // Required before createVirtualDisplay on Android 14+.
+            p.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() = finish()
+            }, Handler(Looper.getMainLooper()))
+
+            val target = Library(this).newFile()
+            file = target
+            val r = ScreenRecorder(this, p, config, target)
+            recorder = r
+            val adjusted = r.start()
+            RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
+            RecorderState.begin()
+            notifyState()
+        } catch (e: Exception) {
+            RecorderState.message = "Could not start recording: ${e.message}"
+            recorder?.let { runCatching { it.stop() } }
+            recorder = null
+            file?.delete()
+            projection?.stop()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    private fun finish() {
+        val r = recorder ?: return
+        val target = file ?: return
+        recorder = null
+        RecorderState.recording = false
+        RecorderState.saving = true
+        thread(name = "save") {
+            val ok = runCatching { r.stop() }.getOrDefault(false)
+            projection?.stop()
+            val result = if (!ok) {
+                target.delete()
+                "Recording failed: no video was saved"
+            } else {
+                runCatching { Library(this).exportToGallery(target) }
+                    .fold({ "Saved to app library and Gallery" }, { "Saved in app. Gallery export failed: ${it.message}" })
+            }
+            Handler(Looper.getMainLooper()).post {
+                RecorderState.saving = false
+                RecorderState.message = result
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun notification(): Notification {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW),
+        )
+        fun action(name: String, label: String) = Notification.Action.Builder(
+            null, label,
+            PendingIntent.getService(this, name.hashCode(), intent(this, name), PendingIntent.FLAG_IMMUTABLE),
+        ).build()
+
+        val paused = RecorderState.paused
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setContentTitle(if (paused) "Recording paused" else "Recording screen")
+            .setOngoing(true)
+            .addAction(if (paused) action(RESUME, "Resume") else action(PAUSE, "Pause"))
+            .addAction(action(STOP, "Stop"))
+            .build()
+    }
+
+    private fun notifyState() = getSystemService(NotificationManager::class.java).notify(ID, notification())
+
+    companion object {
+        const val START = "start"
+        const val PAUSE = "pause"
+        const val RESUME = "resume"
+        const val STOP = "stop"
+        const val EXTRA_CODE = "code"
+        const val EXTRA_DATA = "data"
+        private const val CHANNEL = "recording"
+        private const val ID = 1
+
+        fun intent(context: Context, action: String) =
+            Intent(context, RecorderService::class.java).setAction(action)
+    }
+}

@@ -1,0 +1,40 @@
+package com.proscreenrecorder.record
+
+/** Removes paused time from monotonic timestamps (microseconds). */
+class PauseClock {
+    private val pauses = mutableListOf<LongArray>() // [start, end]
+
+    @Synchronized
+    fun pause(nowUs: Long) {
+        if (pauses.lastOrNull()?.get(1) == Long.MAX_VALUE) return
+        pauses += longArrayOf(nowUs, Long.MAX_VALUE)
+    }
+
+    @Synchronized
+    fun resume(nowUs: Long) {
+        val last = pauses.lastOrNull() ?: return
+        if (last[1] == Long.MAX_VALUE) last[1] = nowUs
+    }
+
+    /** Timestamp with earlier pauses removed, or null if it falls inside a pause. */
+    @Synchronized
+    fun adjust(ptsUs: Long): Long? {
+        var removed = 0L
+        for ((start, end) in pauses) {
+            if (ptsUs < start) break
+            if (ptsUs < end) return null
+            removed += end - start
+        }
+        return ptsUs - removed
+    }
+}
+
+object Pcm {
+    /** Adds two 16-bit buffers with per-source gain and clipping. */
+    fun mix(a: ShortArray, gainA: Float, b: ShortArray, gainB: Float, out: ShortArray, count: Int) {
+        for (i in 0 until count) {
+            val v = (a[i] * gainA + b[i] * gainB).toInt()
+            out[i] = v.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+    }
+}
