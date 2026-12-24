@@ -27,6 +27,13 @@ class PauseClock {
         }
         return ptsUs - removed
     }
+
+    /** End time of a recording stopped at [nowUs], including a stop made while paused. */
+    @Synchronized
+    fun endAt(nowUs: Long): Long {
+        val open = pauses.lastOrNull()?.takeIf { it[1] == Long.MAX_VALUE }
+        return adjust(open?.let { it[0] - 1 } ?: nowUs) ?: nowUs
+    }
 }
 
 object Pcm {

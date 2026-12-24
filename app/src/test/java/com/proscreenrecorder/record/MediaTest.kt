@@ -21,6 +21,16 @@ class MediaTest {
     }
 
     @Test
+    fun endTimeExcludesPauses() {
+        val clock = PauseClock()
+        clock.pause(1_000)
+        clock.resume(3_000)
+        assertEquals(3_000L, clock.endAt(5_000))
+        clock.pause(6_000)
+        assertEquals(3_999L, clock.endAt(9_000))
+    }
+
+    @Test
     fun mixAppliesGainAndClips() {
         val out = ShortArray(3)
         Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)

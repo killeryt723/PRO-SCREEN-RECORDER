@@ -49,6 +49,15 @@ class Muxer(file: File, private val expectedTracks: Int) {
         samplesWritten++
     }
 
+    /** An empty end-of-stream sample sets the duration of the track's last sample. */
+    @Synchronized
+    fun endTrack(track: Int, ptsUs: Long) {
+        val last = lastPts[track] ?: return
+        if (!started || ptsUs <= last) return
+        val info = MediaCodec.BufferInfo().apply { set(0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM) }
+        runCatching { muxer.writeSampleData(track, ByteBuffer.allocate(0), info) }
+    }
+
     /** Returns true if the file was finalised with data. */
     @Synchronized
     fun close(): Boolean {

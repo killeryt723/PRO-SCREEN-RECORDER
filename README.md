@@ -4,8 +4,9 @@ Offline-first Android screen recorder (Kotlin, Jetpack Compose). Android 10+.
 
 ## Build
 
-Every push to `main` runs tests, lint and an emulator recording test. If all pass,
-a test APK is published under **Releases** as a pre-release. Screenshots from that
+Every push to `main` runs tests, lint and an emulator recording test. To publish a test
+APK under **Releases** as a pre-release, open **Actions > Android build > Run workflow**.
+It publishes only if all checks pass. Screenshots from that
 run are in the `ci-shots` branch.
 
 ## In this version (0.2.0)

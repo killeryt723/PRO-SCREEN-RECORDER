@@ -29,6 +29,7 @@ class ScreenRecorder(
     private var display: VirtualDisplay? = null
     private var audio: AudioPipeline? = null
     private var worker: Thread? = null
+    private var videoTrack = -1
     @Volatile private var stopRequestedAt = 0L
     @Volatile private var needKeyFrame = false
 
@@ -111,20 +112,19 @@ class ScreenRecorder(
 
     private fun drain() {
         val info = MediaCodec.BufferInfo()
-        var track = -1
         while (true) {
             val index = codec.dequeueOutputBuffer(info, 10_000)
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                track = muxer.addTrack(codec.outputFormat)
+                videoTrack = muxer.addTrack(codec.outputFormat)
             } else if (index >= 0) {
                 val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                 val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
                 val pts = clock.adjust(info.presentationTimeUs)
                 // After a pause, restart on a key frame so the video stays decodable.
-                if (!config && info.size > 0 && track >= 0 && pts != null && (!needKeyFrame || key)) {
+                if (!config && info.size > 0 && videoTrack >= 0 && pts != null && (!needKeyFrame || key)) {
                     needKeyFrame = false
                     info.presentationTimeUs = pts
-                    muxer.write(track, codec.getOutputBuffer(index)!!, info)
+                    muxer.write(videoTrack, codec.getOutputBuffer(index)!!, info)
                 }
                 codec.releaseOutputBuffer(index, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
@@ -135,16 +135,12 @@ class ScreenRecorder(
 
     /** Finalises the file. Returns false if nothing usable was written. */
     fun stop(): Boolean {
-        // A static screen sends no new frames, so the video would end early. Ask for a last one.
-        runCatching {
-            display?.surface = null
-            display?.surface = surface
-            Thread.sleep(200)
-        }
         stopRequestedAt = System.nanoTime()
         audio?.stop()
         runCatching { codec.signalEndOfInputStream() }
         worker?.join(4000)
+        // A static screen sends no frames, so state how long the last one stays on screen.
+        muxer.endTrack(videoTrack, clock.endAt(stopRequestedAt / 1000))
         display?.release()
         runCatching { codec.stop() }
         codec.release()
