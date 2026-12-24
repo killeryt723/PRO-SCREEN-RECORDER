@@ -114,7 +114,7 @@ private fun FeatureCard(
 fun GradientButton(text: String, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
     Box(
         Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
-            .background(Brush.horizontalGradient(listOf(lerp(accent, Color.Black, 0.12f), lerp(accent, Color.Black, 0.3f))))
+            .background(Brush.horizontalGradient(listOf(accent, lerp(accent, Color.Black, 0.18f))))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
@@ -217,8 +217,8 @@ fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     )
     Row(
         Modifier.fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-            .background(p.surface.compositeOver(p.backgroundTop))
+            .shadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), clip = false)
+            .background(p.surface.compositeOver(p.backgroundTop), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .navigationBarsPadding()
             .height(72.dp),
         verticalAlignment = Alignment.CenterVertically,

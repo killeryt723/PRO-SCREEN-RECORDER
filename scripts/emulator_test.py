@@ -50,7 +50,9 @@ for tab, name in enumerate(["1_home", "2_videos", "3_record", "4_tools", "5_sett
 
 open_tab(2)
 tap("START RECORDING")
-tap("Start now|Start recording|Start")
+time.sleep(4)
+shot("consent")
+tap("Start now|Start")
 time.sleep(4)
 shot("6_recording")
 tap("Pause")
