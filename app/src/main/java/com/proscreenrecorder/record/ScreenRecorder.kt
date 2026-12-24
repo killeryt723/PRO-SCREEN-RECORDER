@@ -1,6 +1,8 @@
 package com.proscreenrecorder.record
 
 import android.content.Context
+import android.graphics.Point
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
@@ -9,7 +11,7 @@ import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.os.Bundle
 import android.view.Surface
-import android.view.WindowManager
+import android.view.Display
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -30,9 +32,17 @@ class ScreenRecorder(
     @Volatile private var stopRequestedAt = 0L
     @Volatile private var needKeyFrame = false
 
+    private fun screenBounds(): Rect {
+        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(size)
+        return Rect(0, 0, size.x, size.y)
+    }
+
     /** Returns a message when the requested settings had to be changed. */
     fun start(): String? {
-        val metrics = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val metrics = screenBounds()
         val density = context.resources.configuration.densityDpi
         codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
