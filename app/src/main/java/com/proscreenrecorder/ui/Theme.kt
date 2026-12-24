@@ -113,7 +113,7 @@ fun ThemedBackground(content: @Composable () -> Unit) {
 private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
     val step = 48.dp.toPx()
     val line = Stroke(1.dp.toPx())
-    fun polygon(vararg points: Offset) {
+    fun polygon(points: List<Offset>) {
         val path = Path().apply {
             moveTo(points[0].x, points[0].y)
             points.drop(1).forEach { lineTo(it.x, it.y) }
@@ -138,11 +138,11 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
     when (pattern) {
         Pattern.HEX -> cells { x, y, row ->
             val cx = x + if (row % 2 == 0) 0f else h
-            polygon(
+            polygon(listOf(
                 Offset(cx, y - h * 0.65f), Offset(cx + h * 0.56f, y - h * 0.32f),
                 Offset(cx + h * 0.56f, y + h * 0.32f), Offset(cx, y + h * 0.65f),
                 Offset(cx - h * 0.56f, y + h * 0.32f), Offset(cx - h * 0.56f, y - h * 0.32f),
-            )
+            ))
         }
         Pattern.RINGS -> for (i in 1..14) {
             drawCircle(color, i * step, Offset(size.width, size.height * 0.15f), style = line)
@@ -161,7 +161,7 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
         }
         Pattern.TRIANGLES -> cells { x, y, row ->
             val cx = x + if (row % 2 == 0) 0f else h
-            polygon(Offset(cx, y), Offset(cx + h, y + h), Offset(cx - h, y + h))
+            polygon(listOf(Offset(cx, y), Offset(cx + h, y + h), Offset(cx - h, y + h)))
         }
         Pattern.DOTS -> cells { x, y, _ -> drawCircle(color, 2.5.dp.toPx(), Offset(x, y)) }
         Pattern.DIAGONAL -> {
@@ -172,7 +172,7 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
             }
         }
         Pattern.DIAMONDS -> cells { x, y, _ ->
-            polygon(Offset(x, y - h), Offset(x + h, y), Offset(x, y + h), Offset(x - h, y))
+            polygon(listOf(Offset(x, y - h), Offset(x + h, y), Offset(x, y + h), Offset(x - h, y)))
         }
     }
 }
