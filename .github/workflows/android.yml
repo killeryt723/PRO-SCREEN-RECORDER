@@ -25,8 +25,10 @@ jobs:
       # Keeps one test signing key between runs so a new test APK can update the old one.
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: test-signing-key-v1
+          path: |
+            ~/.android/debug.keystore
+            ~/.config/.android/debug.keystore
+          key: test-signing-key-v2
       - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
       - name: Enable KVM
         run: |
