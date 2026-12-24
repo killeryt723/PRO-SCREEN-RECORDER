@@ -42,6 +42,10 @@ def tap(pattern, tries=10):
     sys.exit(f"Not found on screen: {pattern}")
 
 
+# The CI emulator's own launcher can stall and cover the app with a system dialog.
+shell("settings put global hide_error_dialogs 1")
+shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+time.sleep(30)
 adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
 shell(f"pm grant {PKG} android.permission.RECORD_AUDIO")
 shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
@@ -77,5 +81,5 @@ open("shots/probe.txt", "w").write(probe)
 print(probe)
 if "codec_type=video" not in probe or "codec_type=audio" not in probe:
     sys.exit("Recording lacks a video or audio track")
-if "Traceback" in probe or "FATAL EXCEPTION" in shell("logcat -d -b crash"):
-    sys.exit("The app crashed")
+if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
+    sys.exit("The app crashed or stopped responding")
