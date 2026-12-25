@@ -144,7 +144,14 @@ def screen_is_landscape():
     return int.from_bytes(header[:4], "big") > int.from_bytes(header[4:], "big")
 
 
-def session(name, steps, start_rotation):
+def put_prefs(file, entries):
+    xml = "<?xml version='1.0' encoding='utf-8'?><map>" + entries + "</map>"
+    shell(f"run-as {PKG} mkdir -p shared_prefs")
+    subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/{file}.xml'"],
+                   input=xml.encode(), check=True)
+
+
+def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):
     """steps: (action, seconds) where action is a rotation, "pause" or None."""
     shell("logcat -c -b main")
     shell(f"am force-stop {PKG}")
@@ -201,8 +208,8 @@ def session(name, steps, start_rotation):
         return
     width, height = map(int, size.groups())
     report.append(f"{name}: one file {width}x{height} video/audio={lengths} expected={expected:.1f}\n")
-    if width <= height:
-        problems.append(f"{name}: canvas is not landscape")
+    if (width > height) != (shape == "LANDSCAPE"):
+        problems.append(f"{name}: canvas is not {shape.lower()}")
     if abs(lengths[0] - lengths[1]) > 1.0 or abs(max(lengths) - expected) > 5:
         problems.append(f"{name}: lengths do not match")
     # Keep the file's own variable frame timing; the default rounds close frames onto one tick.
@@ -235,9 +242,11 @@ def session(name, steps, start_rotation):
     # The visible picture must have the screen's own shape in both orientations.
     for rotation, at in phases:
         w, h = content_box(path, at)
-        want = 2400 / 1080 if rotation == LANDSCAPE else 1080 / 2400
+        want = screen / 1080 if rotation == LANDSCAPE else 1080 / screen
+        # The largest box of the screen's shape that fits the canvas.
+        fit_w, fit_h = min(width, height * want), min(height, width / want)
         report.append(f"{name}: t={at:.0f}s {'landscape' if rotation else 'portrait'} picture={w}x{h}\n")
-        if not h or abs(w / h / want - 1) > 0.06 or abs(h - height) > 0.06 * height:
+        if not h or abs(w / h / want - 1) > 0.06 or w < 0.94 * fit_w or h < 0.94 * fit_h:
             problems.append(f"{name}: wrong picture shape at {at:.0f}s")
     offsets = sync_offsets(path)
     values = [o for _, o in offsets]
@@ -260,19 +269,19 @@ def session(name, steps, start_rotation):
 
 shell("settings put system accelerometer_rotation 0")
 P, L = PORTRAIT, LANDSCAPE
+# Portrait video shape, on a screen as tall as a common 1080x2460 phone.
+shell("wm size 1080x2460")
+for side in (720, 1080):
+    put_prefs("settings", f'<string name="orientation">PORTRAIT</string><int name="shortSide" value="{side}" />')
+    session(f"portrait{side}", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "PORTRAIT", 2460)
+shell(f"run-as {PKG} rm -f shared_prefs/settings.xml")
+shell("wm size reset")
 # Control without any rotation: shows whether audio trouble comes from rotating or is always there.
 session("E", [(None, 40)], P)
 session("A", [(None, 8), (L, 8), (P, 8)], P)
 session("B", [(None, 8), (P, 8), (L, 8)], L)
 session("C", [(None, 6), (L, 6), (P, 6), ("pause", 3), (L, 6), (P, 5), (L, 5), (P, 5)], P)
 session("D", [(None, 15)] + [(L, 15), (P, 15)] * 4, P)
-
-
-def put_prefs(file, entries):
-    xml = "<?xml version='1.0' encoding='utf-8'?><map>" + entries + "</map>"
-    shell(f"run-as {PKG} mkdir -p shared_prefs")
-    subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/{file}.xml'"],
-                   input=xml.encode(), check=True)
 
 
 def smoke(name, audio, seconds, max_file=None):
