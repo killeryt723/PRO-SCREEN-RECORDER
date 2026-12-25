@@ -29,13 +29,41 @@ def open_tab(tab):
     time.sleep(6)
 
 
+GALLERY = "/sdcard/Movies/ProScreenRecorder"
+
+
+def gallery_files():
+    return [f for f in shell(f"ls {GALLERY} 2>/dev/null").splitlines() if f.endswith(".mp4")]
+
+
+def app_files():
+    return [f for f in shell(f"run-as {PKG} ls files/recordings").splitlines() if f]
+
+
+def clear_recordings():
+    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
+    shell(f"content delete --uri content://media/external/video/media --where \"relative_path='Movies/ProScreenRecorder/'\"")
+    shell(f"rm -f {GALLERY}/*.mp4")
+
+
+def fetch(name, path):
+    """Copies the one finished recording out of the Gallery. False, with a problem noted, otherwise."""
+    files, left = gallery_files(), app_files()
+    if len(files) != 1 or left:
+        problems.append(f"{name}: expected one Gallery file and no app copy, found {files} and {left}")
+        return False
+    with open(path, "wb") as out:
+        out.write(adb("exec-out", f"cat '{GALLERY}/{files[0]}'"))
+    return True
+
+
 def tap(pattern, tries=10):
     for _ in range(tries):
         shell("uiautomator dump /sdcard/ui.xml")
         xml = shell("cat /sdcard/ui.xml")
         for node in re.findall(r"<node [^>]*>", xml):
-            text = re.search(r' text="([^"]*)"', node)
-            if text and re.fullmatch(pattern, html.unescape(text.group(1)), re.I):
+            labels = re.findall(r' (?:text|content-desc)="([^"]+)"', node)
+            if any(re.fullmatch(pattern, html.unescape(label), re.I) for label in labels):
                 x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
                 shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
                 return time.time()
@@ -155,7 +183,7 @@ def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):
     """steps: (action, seconds) where action is a rotation, "pause" or None."""
     shell("logcat -c -b main")
     shell(f"am force-stop {PKG}")
-    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
+    clear_recordings()
     rotate(start_rotation)
     time.sleep(2)
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2 --ez tone true")
@@ -188,13 +216,9 @@ def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):
     expected = tap("Stop & save") - started - paused_for
     time.sleep(10)
 
-    files = shell(f"run-as {PKG} ls files/recordings").split()
-    if len(files) != 1:
-        problems.append(f"{name}: expected one file, found {len(files)}")
-        return
     path = f"shots/session_{name}.mp4"
-    with open(path, "wb") as out:
-        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
+    if not fetch(name, path):
+        return
     probe = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration",
                  "-of", "compact", path]).stdout.decode()
     first_video = packet_times(path, "v")[:1]
@@ -287,7 +311,8 @@ session("D", [(None, 15)] + [(L, 15), (P, 15)] * 4, P)
 def smoke(name, audio, seconds, max_file=None):
     """Short recording: one playable file with the expected tracks. max_file tests the auto stop."""
     shell(f"am force-stop {PKG}")
-    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/* shared_prefs/debug.xml'")
+    clear_recordings()
+    shell(f"run-as {PKG} rm -f shared_prefs/debug.xml")
     put_prefs("settings", f'<string name="audio">{audio}</string>')
     if max_file:
         put_prefs("debug", f'<long name="maxFile" value="{max_file}" />')
@@ -300,13 +325,9 @@ def smoke(name, audio, seconds, max_file=None):
     if not max_file:
         tap("Stop & save")
     time.sleep(10)
-    files = shell(f"run-as {PKG} ls files/recordings").split()
-    if len(files) != 1:
-        problems.append(f"{name}: expected one file, found {len(files)}")
-        return
     path = f"shots/session_{name}.mp4"
-    with open(path, "wb") as out:
-        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
+    if not fetch(name, path):
+        return
     tracks = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0",
                   path]).stdout.decode().split()
     want = ["video"] if audio == "NONE" else ["audio", "video"]
@@ -329,7 +350,7 @@ def smoke(name, audio, seconds, max_file=None):
 def auto_shape(name, held):
     """Auto shape: press Start in portrait, turn the phone during the countdown, then check the video."""
     shell(f"am force-stop {PKG}")
-    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
+    clear_recordings()
     put_prefs("settings", '<string name="orientation">AUTO</string>')
     rotate(PORTRAIT)
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
@@ -341,13 +362,9 @@ def auto_shape(name, held):
     time.sleep(14)
     tap("Stop & save")
     time.sleep(10)
-    files = shell(f"run-as {PKG} ls files/recordings").split()
-    if len(files) != 1:
-        problems.append(f"{name}: expected one file, found {len(files)}")
-        return
     path = f"shots/session_{name}.mp4"
-    with open(path, "wb") as out:
-        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
+    if not fetch(name, path):
+        return
     size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
                 "-of", "csv=p=0", path]).stdout.decode().strip()
     width, height = map(int, size.split(",")[:2])
@@ -366,6 +383,65 @@ smoke("no audio", "NONE", 12)
 smoke("microphone only", "MIC", 12)
 smoke("system plus microphone", "BOTH", 12)
 smoke("size limit", "NONE", 45, max_file=600_000)
+def library():
+    """Videos screen on a fresh recording: Save in App, move back, rename, delete."""
+    def check(label, ok):
+        (report if ok else problems).append(f"{'PASS: ' if ok else ''}library: {label}\n" if ok else f"library: {label} failed")
+        return ok
+
+    def digest(command):
+        return shell(command).split()[0]
+
+    rotate(PORTRAIT)
+    smoke("library source", "BOTH", 8)
+    before = gallery_files()
+    if not check("new recording is in the Gallery only", len(before) == 1 and not app_files()):
+        return
+    original = digest(f"sha256sum '{GALLERY}/{before[0]}'")
+    open_tab(1)
+    shot("2_videos_gallery")
+    tap("Save in App")
+    tap("Save")
+    time.sleep(5)
+    shot("2_videos_saved")
+    kept = app_files()
+    if not check("Save in App moves the file, identical, out of the Gallery",
+                 not gallery_files() and kept == before
+                 and digest(f"run-as {PKG} sha256sum 'files/recordings/{before[0]}'") == original):
+        return
+    open_tab(1)
+    tap("Saved in App")
+    tap("Move")
+    time.sleep(5)
+    if not check("Move to Gallery moves it back, identical",
+                 not app_files() and gallery_files() == before
+                 and digest(f"sha256sum '{GALLERY}/{before[0]}'") == original):
+        return
+    open_tab(1)
+    tap("Rename")
+    time.sleep(1)
+    tap(r"PSR_\S+")  # put the cursor in the name field
+    shell("input keyevent KEYCODE_MOVE_END")
+    shell("input keyevent " + "KEYCODE_DEL " * 40)
+    shell("input text Renamed1")
+    tap("OK")
+    time.sleep(4)
+    if not check("rename changes the Gallery file name", gallery_files() == ["Renamed1.mp4"]):
+        return
+    open_tab(1)
+    tap("Delete")
+    tap("Cancel")
+    time.sleep(2)
+    if not check("cancelled delete keeps the file", gallery_files() == ["Renamed1.mp4"]):
+        return
+    tap("Delete")
+    time.sleep(1)
+    tap("Delete")
+    time.sleep(4)
+    check("confirmed delete removes the file", not gallery_files() and not app_files())
+
+
+library()
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")

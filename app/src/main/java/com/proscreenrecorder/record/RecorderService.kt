@@ -190,8 +190,8 @@ class RecorderService : Service() {
                 target.delete()
                 "Recording failed: no video was saved"
             } else {
-                runCatching { Library(this).exportToGallery(target) }
-                    .fold({ "Saved to app library and Gallery" }, { "Saved in app. Gallery export failed: ${it.message}" })
+                runCatching { Library(this).moveToGallery(target) }
+                    .fold({ "Saved to Gallery" }, { "Saved in app only. Could not move it to the Gallery: ${it.message}" })
             }
             if (ok && r.noAudio) {
                 result += "\nThe phone delivered no audio, so this video has no sound."

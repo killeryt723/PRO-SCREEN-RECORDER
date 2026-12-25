@@ -4,6 +4,7 @@ import android.Manifest
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.net.Uri
 import kotlin.math.PI
 import kotlinx.coroutines.delay
 import kotlin.math.sin
@@ -46,7 +47,6 @@ import com.proscreenrecorder.ui.PlayerScreen
 import com.proscreenrecorder.ui.Presets
 import com.proscreenrecorder.ui.SettingsScreen
 import com.proscreenrecorder.ui.ThemedBackground
-import java.io.File
 
 class MainActivity : ComponentActivity() {
     private var testTone: AudioTrack? = null // held so it is not garbage collected
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         // Debug builds accept a start tab so CI can screenshot each screen.
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
         var tab by rememberSaveable { mutableStateOf(first) }
-        var playing by remember { mutableStateOf<File?>(null) }
+        var playing by remember { mutableStateOf<Uri?>(null) }
 
         fun update(value: RecordConfig) {
             config = value
@@ -154,11 +154,11 @@ class MainActivity : ComponentActivity() {
                     bottomBar = { BottomBar(tab) { tab = it; playing = null } },
                 ) { padding ->
                     Box(Modifier.padding(padding)) {
-                        val file = playing
+                        val video = playing
                         when {
-                            file != null -> {
+                            video != null -> {
                                 BackHandler { playing = null }
-                                PlayerScreen(file) { playing = null }
+                                PlayerScreen(video) { playing = null }
                             }
                             tab == 0 -> HomeScreen(config, { tab = 2 }, { tab = 2 }, { tab = 1 })
                             tab == 1 -> LibraryScreen { playing = it }

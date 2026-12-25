@@ -1,6 +1,16 @@
 package com.proscreenrecorder.ui
 
 import android.net.Uri
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.proscreenrecorder.R
+import com.proscreenrecorder.data.LibraryOps
+import com.proscreenrecorder.data.Names
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.MediaController
@@ -42,7 +52,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.data.Recording
 import com.proscreenrecorder.record.RecorderState
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -64,50 +73,121 @@ private fun Heading(text: String) = Text(text, fontWeight = FontWeight.SemiBold,
 private fun Muted(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-fun LibraryScreen(onPlay: (File) -> Unit) {
+fun LibraryScreen(onPlay: (Uri) -> Unit) {
     val context = LocalContext.current
-    val library = remember { Library(context) }
+    val library = remember { Library(context.applicationContext) }
     var items by remember { mutableStateOf<List<Recording>?>(null) }
-    var version by remember { mutableStateOf(0) }
     var delete by remember { mutableStateOf<Recording?>(null) }
-    LaunchedEffect(version, RecorderState.saving, RecorderState.recording) {
+    var rename by remember { mutableStateOf<Recording?>(null) }
+    var move by remember { mutableStateOf<Recording?>(null) }
+    LaunchedEffect(LibraryOps.version, RecorderState.saving, RecorderState.recording) {
         items = withContext(Dispatchers.IO) { library.list() }
     }
+    val idle = LibraryOps.busy == null
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Text("Videos", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+        LibraryOps.message?.let { item { Muted(it) } }
         if (items?.isEmpty() == true) item { GlowCard { Text("No recordings yet.") } }
-        items(items.orEmpty(), key = { it.file.name }) { r ->
+        items(items.orEmpty(), key = { it.key }) { r ->
             GlowCard {
                 Row {
                     r.thumbnail?.let { Image(it.asImageBitmap(), null, Modifier.size(72.dp)) }
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Heading(r.file.nameWithoutExtension)
+                    Column(Modifier.weight(1f)) {
+                        Heading(r.name.removeSuffix(".mp4"))
                         Muted("${DateUtils.formatElapsedTime(r.durationMs / 1000)} · ${r.resolution}")
                         Muted(Formatter.formatFileSize(context, r.sizeBytes))
                     }
+                    IconButton(onClick = { rename = r }, enabled = idle) {
+                        Icon(painterResource(R.drawable.ic_rename), "Rename")
+                    }
                 }
                 Row {
-                    TextButton(onClick = { onPlay(r.file) }) { Text("Play") }
-                    TextButton(onClick = { library.share(r.file) }) { Text("Share") }
-                    TextButton(onClick = { delete = r }) { Text("Delete") }
+                    TextButton(onClick = { onPlay(r.uri) }) { Text("Play") }
+                    TextButton(onClick = { library.share(r) }) { Text("Share") }
+                    TextButton(onClick = { delete = r }, enabled = idle) { Text("Delete") }
+                }
+                when {
+                    LibraryOps.busy == r.key -> OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                        Text("Working…")
+                    }
+                    r.savedInApp -> Button(
+                        onClick = { move = r },
+                        enabled = idle,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SavedGreen, contentColor = Color.White),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_check), null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Saved in App")
+                    }
+                    else -> OutlinedButton(onClick = { move = r }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
+                        Text("Save in App")
+                    }
                 }
             }
         }
     }
     delete?.let { r ->
+        Confirm(
+            "Delete recording?",
+            when {
+                r.file == null -> "This permanently deletes the video. It is in the Gallery and will disappear there too."
+                r.gallery != null -> "This permanently deletes both the app copy and the Gallery copy."
+                else -> "This permanently deletes the video saved in the app. There is no other copy made by this app."
+            },
+            "Delete", { delete = null },
+        ) { LibraryOps.run(r, "Deleted") { library.delete(r) } }
+    }
+    move?.let { r ->
+        val file = r.file
+        if (file == null) {
+            Confirm(
+                "Save in App?",
+                "The video is moved out of the Gallery into this app's private storage. Deleting Gallery " +
+                    "files cannot remove it, but uninstalling the app or clearing its data deletes it.",
+                "Save", { move = null },
+            ) { LibraryOps.run(r, "Saved in App") { library.saveInApp(r) } }
+        } else {
+            Confirm(
+                "Move to Gallery?",
+                "The video goes back to the Gallery (Movies/ProScreenRecorder) and is no longer kept in app-private storage.",
+                "Move", { move = null },
+            ) { LibraryOps.run(r, "Moved to Gallery") { library.moveToGallery(file) } }
+        }
+    }
+    rename?.let { r ->
+        var typed by remember(r.key) { mutableStateOf(r.name.removeSuffix(".mp4")) }
         AlertDialog(
-            onDismissRequest = { delete = null },
-            title = { Text("Delete recording?") },
-            text = { Text("This removes the app copy. The Gallery copy is not affected.") },
-            confirmButton = { Button(onClick = { r.file.delete(); delete = null; version++ }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } },
+            onDismissRequest = { rename = null },
+            title = { Text("Rename recording") },
+            text = { OutlinedTextField(typed, { typed = it }, singleLine = true) },
+            confirmButton = {
+                Button(
+                    enabled = Names.fileName(typed) != null,
+                    onClick = { rename = null; LibraryOps.run(r, "Renamed") { library.rename(r, typed) } },
+                ) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { rename = null }) { Text("Cancel") } },
         )
     }
 }
 
+private val SavedGreen = Color(0xFF1B7F3B)
+
 @Composable
-fun PlayerScreen(file: File, onClose: () -> Unit) {
+private fun Confirm(title: String, text: String, action: String, close: () -> Unit, run: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { Button(onClick = { close(); run() }) { Text(action) } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun PlayerScreen(video: Uri, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         TextButton(onClick = onClose) { Text("Back") }
         AndroidView(
@@ -117,7 +197,7 @@ fun PlayerScreen(file: File, onClose: () -> Unit) {
                     val controls = MediaController(context)
                     controls.setAnchorView(this)
                     setMediaController(controls)
-                    setVideoURI(Uri.fromFile(file))
+                    setVideoURI(video)
                     setOnPreparedListener { start() }
                 }
             },
