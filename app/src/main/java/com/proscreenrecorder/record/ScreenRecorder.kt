@@ -28,6 +28,10 @@ class ScreenRecorder(
     private var encoding: Encoding? = null
     private var paused = false
     private var systemHeard = false
+    private var audioMissing = false
+
+    /** True when audio was requested but the phone delivered none at all. */
+    val noAudio get() = audioMissing
 
     /** True when app sound was requested but only silence arrived. */
     val systemSilent get() = config.audio.usesSystem && !systemHeard
@@ -176,6 +180,7 @@ class ScreenRecorder(
             audio?.let {
                 it.stop()
                 systemHeard = systemHeard || it.systemHeard
+                audioMissing = !it.delivered
             }
             runCatching { codec.signalEndOfInputStream() }
             worker?.join(4000)

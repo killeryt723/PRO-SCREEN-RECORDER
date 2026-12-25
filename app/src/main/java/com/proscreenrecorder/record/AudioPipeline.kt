@@ -119,16 +119,17 @@ class AudioPipeline(
         var last = System.nanoTime()
         var longestMs = 0L
         while (running) {
-            val n = sources[0].first.read(first, 0, size)
-            if (n <= 0) break
+            val n = fill(sources[0].first, first, size)
+            if (n <= 0) continue
             val now = System.nanoTime()
+            delivered = true
             longestMs = maxOf(longestMs, (now - last) / 1_000_000)
             last = now
             // The first source is app playback whenever the mode includes it.
             if (hasSystem && !systemHeard) systemHeard = (0 until n).any { first[it] != 0.toShort() }
             if (sources.size > 1) {
                 second.fill(0)
-                sources[1].first.read(second, 0, n)
+                fill(sources[1].first, second, n)
                 Pcm.mix(first, sources[0].second, second, sources[1].second, mixed, n)
             } else {
                 Pcm.mix(first, sources[0].second, first, 0f, mixed, n)
@@ -139,6 +140,28 @@ class AudioPipeline(
         Log.i("PSR", "audio read: longest wait $longestMs ms, buffer $room ms")
         reading = false
     }
+
+    /**
+     * Reads up to [count] samples without ever blocking inside Android, so that stopping stays
+     * safe even when an input delivers nothing.
+     */
+    private fun fill(record: AudioRecord, into: ShortArray, count: Int): Int {
+        var filled = 0
+        while (running && filled < count) {
+            val n = record.read(into, filled, count - filled, AudioRecord.READ_NON_BLOCKING)
+            if (n < 0) {
+                Log.w("PSR", "audio read error $n")
+                Thread.sleep(20)
+                break
+            }
+            if (n == 0) Thread.sleep(5) else filled += n
+        }
+        return filled - filled % CHANNELS
+    }
+
+    /** True once any sound data, silent or not, has been received. */
+    @Volatile var delivered = false
+        private set
 
     private fun loop() {
         val silence = ShortArray(FRAMES * CHANNELS)

@@ -135,7 +135,9 @@ class RecorderService : Service() {
                 runCatching { Library(this).exportToGallery(target) }
                     .fold({ "Saved to app library and Gallery" }, { "Saved in app. Gallery export failed: ${it.message}" })
             }
-            if (ok && r.systemSilent) {
+            if (ok && r.noAudio) {
+                result += "\nThe phone delivered no audio, so this video has no sound."
+            } else if (ok && r.systemSilent) {
                 result += "\nNo app sound was captured. The app may block audio capture, or nothing was playing."
             }
             main.post {
