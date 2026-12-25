@@ -176,6 +176,15 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
             }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
+        TintCard(Orange) {
+            Text("EXPERIMENTAL BUILD", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+            Text(
+                "Not a stable release. Sound may drop briefly or fall out of step when the screen " +
+                    "rotates. Real phones, microphone and single app capture are not yet verified. " +
+                    "Keep a separate copy of anything important.",
+                fontSize = 13.sp,
+            )
+        }
         TintCard(Teal) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_phone), null, tint = p.primary)

@@ -29,3 +29,5 @@ run are in the `ci-shots` branch.
 - **No testing on a physical device**: audio sync, drift and performance are unverified
 - Screens shaped unlike the chosen canvas are fitted with black bars
 - Single app capture and microphone are untested
+
+Progress and release readiness: [docs/PROGRESS.md](docs/PROGRESS.md)

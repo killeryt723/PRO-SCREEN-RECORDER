@@ -13,7 +13,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.4.0"
+        versionName = "0.4.0-experimental"
     }
     buildFeatures {
         compose = true

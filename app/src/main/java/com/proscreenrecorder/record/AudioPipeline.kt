@@ -157,6 +157,7 @@ class AudioPipeline(
             timeline.add(chunk.data, chunk.data.size / CHANNELS, chunk.startUs).forEach(::encode)
         }
         timeline.flush().forEach(::encode)
+        Log.i("PSR", "audio lag at end ${timeline.lagUs / 1000} ms")
         feed(silence, 0, clock.adjust(System.nanoTime() / 1000) ?: lastPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         drain(info, true)
     }

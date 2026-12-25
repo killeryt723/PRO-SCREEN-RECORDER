@@ -62,11 +62,19 @@ class MediaTest {
 
     @Test
     fun lostAudioBecomesSilenceWhereItWasLost() {
-        val slots = timeline { if (it >= 100) 500_000 else 0 }
+        val slots = timeline { if (it >= 100) 700_000 else 0 }
         assertEquals(listOf(100), slots.filter { it.silence > 0 }.map { it.data })
-        assertEquals(500L, slots[100].silence)
+        assertEquals(700L, slots[100].silence)
         assertEquals(2_000_000L, slots[100].silencePtsUs)
-        assertEquals(2_500_000L, slots[100].ptsUs)
+        assertEquals(2_700_000L, slots[100].ptsUs)
+    }
+
+    @Test
+    fun aLastingDelayDoesNotPushAudioLate() {
+        val slots = timeline { if (it >= 50) 300_000 else 0 }
+        assertEquals(0L, slots.sumOf { it.silence })
+        // Three seconds later the timeline has moved by no more than the drift allowance.
+        assert(slots.last().ptsUs - 199 * 20_000L <= 2_000)
     }
 
     @Test

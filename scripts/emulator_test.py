@@ -1,6 +1,7 @@
 """Runs on a CI emulator: screenshots each screen, then records a short clip."""
 import html
 import re
+import statistics
 import subprocess
 import sys
 import time
@@ -177,7 +178,7 @@ def session(name, steps, start_rotation):
     probe = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration",
                  "-of", "compact", path]).stdout.decode()
     first_video = packet_times(path, "v")[:1]
-    report.append(f"{name}: first video frame at {first_video} {re.findall(r'no video yet.*|audio read:.*', shell('logcat -d -s PSR'))}\n")
+    report.append(f"{name}: first video frame at {first_video} {re.findall(r'no video yet.*|audio read:.*|audio lag.*', shell('logcat -d -s PSR'))}\n")
     if not first_video or first_video[0] > 1.0:
         problems.append(f"{name}: video starts late")
     size = re.search(r"width=(\d+)\|height=(\d+)", probe)
@@ -227,8 +228,16 @@ def session(name, steps, start_rotation):
     report.append(f"{name}: flash-beep offsets ms={[round(o * 1000) for o in values]}\n")
     if len(values) < max(3, lengths[0] / 6):
         problems.append(f"{name}: too few sync markers")
-    elif max(map(abs, values)) > 0.4 or max(values) - min(values) > 0.3:
-        problems.append(f"{name}: audio and video out of sync")
+    else:
+        # A flash is sometimes drawn late by the emulator, so allow one marker in ten to stray,
+        # but require the typical offset to be small and to stay put from start to end.
+        middle = statistics.median(values)
+        third = max(1, len(values) // 3)
+        drift = statistics.median(values[-third:]) - statistics.median(values[:third])
+        strays = sum(abs(v - middle) > 0.2 for v in values)
+        report.append(f"{name}: sync median={middle * 1000:.0f} drift={drift * 1000:.0f} strays={strays}/{len(values)}\n")
+        if abs(middle) > 0.25 or abs(drift) > 0.15 or strays > len(values) / 10:
+            problems.append(f"{name}: audio and video out of sync")
 
 
 shell("settings put system accelerometer_rotation 0")

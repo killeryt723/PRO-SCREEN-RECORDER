@@ -65,9 +65,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="ProScreenRecorder-0.4.0-test.${GITHUB_RUN_NUMBER}.apk"
+          name="0.4.0-experimental.${GITHUB_RUN_NUMBER}"
+          apk="ProScreenRecorder-${name}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
-          gh release create "v0.4.0-test.${GITHUB_RUN_NUMBER}" "$apk" \
+          gh release create "v${name}" "$apk" \
             --prerelease --target "$GITHUB_SHA" \
-            --title "TEST BUILD 0.4.0-test.${GITHUB_RUN_NUMBER} (pre-release)" \
-            --notes "Test build, not stable. One video per recording, also across rotations (emulator sessions A-D, including 2+ minutes). Full screen with a test tone only: single app capture, microphone, real games and real phones are not verified."
+            --title "EXPERIMENTAL ${name} (not stable)" \
+            --notes-file docs/EXPERIMENTAL_NOTES.md

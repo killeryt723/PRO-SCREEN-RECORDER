@@ -37,11 +37,13 @@ class PauseClock {
 }
 
 /**
- * Gives audio chunks their timestamps from the moment each one arrived.
+ * Gives audio chunks their timestamps. The sample count is the timeline; arrival times only
+ * reveal real holes.
  *
- * A chunk can arrive late (the phone was busy) but never early, so the smallest delay seen over
- * the following second is the true one. A passing stall therefore changes nothing, while a delay
- * that stays means sound was really lost and becomes silence at exactly that place.
+ * Sound that arrives late is usually delayed, not lost, so following arrival times would push
+ * audio behind the picture. Only a delay of more than half a second that persists is treated as
+ * lost sound and becomes silence. A shorter loss cannot be told apart from a delay, and leaves
+ * the following audio early by that much.
  */
 class AudioTimeline<T>(private val rate: Int, private val windowUs: Long = 1_000_000) {
     class Slot<T>(val data: T, val frames: Int, val silence: Long, val silencePtsUs: Long, val ptsUs: Long)
@@ -51,6 +53,10 @@ class AudioTimeline<T>(private val rate: Int, private val windowUs: Long = 1_000
     private val queue = ArrayDeque<Chunk<T>>()
     private var read = 0L // real frames received
     private var nextUs = 0L
+
+    /** How far the latest settled chunk is behind its arrival time, for diagnostics. */
+    var lagUs = 0L
+        private set
     private var started = false
 
     /** Adds a chunk whose first frame appears to be from [startUs]; returns those now settled. */
@@ -78,13 +84,16 @@ class AudioTimeline<T>(private val rate: Int, private val windowUs: Long = 1_000
         val error = target - nextUs
         val silencePts = nextUs
         var silence = 0L
-        val pts = if (error > 100_000) {
+        val length = chunk.frames * 1_000_000L / rate
+        val pts = if (error > 500_000) {
             silence = error * rate / 1_000_000
             target
         } else {
-            nextUs + error / 100 // follow slow clock drift only
+            // Follow real clock drift only: at most 500 parts per million.
+            nextUs + error.coerceIn(-length / 2000, length / 2000)
         }
-        nextUs = pts + chunk.frames * 1_000_000L / rate
+        lagUs = target - pts
+        nextUs = pts + length
         return Slot(chunk.data, chunk.frames, silence, silencePts, pts)
     }
 }
