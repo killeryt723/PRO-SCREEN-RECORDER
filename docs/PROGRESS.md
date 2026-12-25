@@ -1,5 +1,20 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 26 December 2026, v0.4.0-test.2
+
+**Latest experimental pre-release:**
+[v0.4.0-test.2](https://github.com/killeryt723/PRO-SCREEN-RECORDER/releases/tag/v0.4.0-test.2).
+**Stable release readiness: not ready.**
+
+- Repository made public by the owner; CI runs again. Audit: `docs/SECURITY_AUDIT.md`
+  (no secrets found in history, run logs or released APKs; some settings could not be read).
+- Portrait report: reproduced on the emulator as a landscape screen recorded with the Portrait shape.
+  Not confirmed against the owner's video (not received). Fix: Auto shape with a 5 second countdown.
+- Run 51848396670: passed, including Auto portrait and landscape, forced Portrait at 720p and 1080p,
+  and install over the previous build. Known failure: rotation session A, one 0.1 s audio gap.
+- Physical-phone verification of the fix: **pending**.
+- Next: Videos library (rename, play, share, Save in App, delete).
+
 ## 26 December 2026, later
 
 **Real phone (owner's test of v0.4.0-test.1):** landscape, audio, one file across rotations and the
