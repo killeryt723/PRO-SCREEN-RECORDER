@@ -1,5 +1,18 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 26 December 2026, later
+
+**Real phone (owner's test of v0.4.0-test.1):** landscape, audio, one file across rotations and the
+stop cutoff work. **Portrait recording shows the screen tiny inside black: open, top priority.**
+
+**Blocker:** GitHub did not start CI run 51843265923: "recent account payments have failed or your
+spending limit needs to be increased". No build, test or release is possible until this is fixed.
+
+The Portrait video shape was never tested on the emulator before. A test for it is committed but
+**has not run**. No app code has changed since v0.4.0-test.1.
+
+**Not received:** 47794.mp4, 47795.mp4, the two prototype ZIP files and the Videos screen reference.
+
 ## 26 December 2026
 
 **Latest experimental pre-release:**
