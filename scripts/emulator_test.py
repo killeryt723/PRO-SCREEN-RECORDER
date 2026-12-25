@@ -176,6 +176,10 @@ def session(name, steps, start_rotation):
         out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
     probe = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration",
                  "-of", "compact", path]).stdout.decode()
+    first_video = packet_times(path, "v")[:1]
+    report.append(f"{name}: first video frame at {first_video} {re.findall(r'no video yet.*|audio read:.*', shell('logcat -d -s PSR'))}\n")
+    if not first_video or first_video[0] > 1.0:
+        problems.append(f"{name}: video starts late")
     size = re.search(r"width=(\d+)\|height=(\d+)", probe)
     lengths = [float(v) for v in re.findall(r"duration=([\d.]+)", probe)]
     if not size or len(lengths) != 2:
@@ -229,6 +233,8 @@ def session(name, steps, start_rotation):
 
 shell("settings put system accelerometer_rotation 0")
 P, L = PORTRAIT, LANDSCAPE
+# Control without any rotation: shows whether audio trouble comes from rotating or is always there.
+session("E", [(None, 40)], P)
 session("A", [(None, 8), (L, 8), (P, 8)], P)
 session("B", [(None, 8), (P, 8), (L, 8)], L)
 session("C", [(None, 6), (L, 6), (P, 6), ("pause", 3), (L, 6), (P, 5), (L, 5), (P, 5)], P)

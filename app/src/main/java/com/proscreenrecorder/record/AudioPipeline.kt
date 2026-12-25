@@ -12,6 +12,8 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Process
 import android.util.Log
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 private const val RATE = 48_000
@@ -36,6 +38,11 @@ class AudioPipeline(
         private set
     private val hasSystem = mode.usesSystem
     private var worker: Thread? = null
+    private var reader: Thread? = null
+    private class Captured(val data: ShortArray, val startUs: Long)
+    /** Reading never waits for the encoder: chunks queue here. */
+    private val captured = LinkedBlockingQueue<Captured>()
+    @Volatile private var reading = true
     private var track = -1
 
     init {
@@ -84,16 +91,42 @@ class AudioPipeline(
     fun start() {
         codec.start()
         sources.forEach { it.first.startRecording() }
+        reader = thread(name = "audio-read") { read() }
         worker = thread(name = "audio") { loop() }
     }
 
-    private fun loop() {
+    private fun read() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-        val silence = ShortArray(FRAMES * CHANNELS)
         val size = FRAMES * CHANNELS
         val first = ShortArray(size)
         val second = ShortArray(size)
         val mixed = ShortArray(size)
+        var last = System.nanoTime()
+        var longestMs = 0L
+        while (running) {
+            val n = sources[0].first.read(first, 0, size)
+            if (n <= 0) break
+            val now = System.nanoTime()
+            longestMs = maxOf(longestMs, (now - last) / 1_000_000)
+            last = now
+            // The first source is app playback whenever the mode includes it.
+            if (hasSystem && !systemHeard) systemHeard = (0 until n).any { first[it] != 0.toShort() }
+            if (sources.size > 1) {
+                second.fill(0)
+                sources[1].first.read(second, 0, n)
+                Pcm.mix(first, sources[0].second, second, sources[1].second, mixed, n)
+            } else {
+                Pcm.mix(first, sources[0].second, first, 0f, mixed, n)
+            }
+            captured.put(Captured(mixed.copyOf(n), now / 1000 - (n / CHANNELS) * 1_000_000L / RATE))
+        }
+        val room = sources[0].first.bufferSizeInFrames * 1000L / RATE
+        Log.i("PSR", "audio read: longest wait $longestMs ms, buffer $room ms")
+        reading = false
+    }
+
+    private fun loop() {
+        val silence = ShortArray(FRAMES * CHANNELS)
         val info = MediaCodec.BufferInfo()
         val timeline = AudioTimeline<ShortArray>(RATE)
         var lastPtsUs = 0L
@@ -119,22 +152,9 @@ class AudioPipeline(
             drain(info, false)
         }
 
-        while (running) {
-            val n = sources[0].first.read(first, 0, size)
-            if (n <= 0) break
-            // The first source is app playback whenever the mode includes it.
-            if (hasSystem && !systemHeard) systemHeard = (0 until n).any { first[it] != 0.toShort() }
-            if (sources.size > 1) {
-                second.fill(0)
-                sources[1].first.read(second, 0, n)
-                Pcm.mix(first, sources[0].second, second, sources[1].second, mixed, n)
-            } else {
-                Pcm.mix(first, sources[0].second, first, 0f, mixed, n)
-            }
-
-            val frames = n / CHANNELS
-            val startUs = System.nanoTime() / 1000 - frames * 1_000_000L / RATE
-            timeline.add(mixed.copyOf(n), frames, startUs).forEach(::encode)
+        while (reading || captured.isNotEmpty()) {
+            val chunk = captured.poll(20, TimeUnit.MILLISECONDS) ?: continue
+            timeline.add(chunk.data, chunk.data.size / CHANNELS, chunk.startUs).forEach(::encode)
         }
         timeline.flush().forEach(::encode)
         feed(mixed, 0, clock.adjust(System.nanoTime() / 1000) ?: lastPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
@@ -177,6 +197,8 @@ class AudioPipeline(
 
     fun stop() {
         running = false
+        reader?.join(1000)
+        reading = false
         worker?.join(3000)
         sources.forEach { (record, _) ->
             runCatching { record.stop() }

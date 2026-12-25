@@ -8,6 +8,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.os.Bundle
+import android.util.Log
 import android.view.Surface
 import java.io.File
 import kotlin.concurrent.thread
@@ -135,7 +136,20 @@ class ScreenRecorder(
 
         private fun drain() {
             val info = MediaCodec.BufferInfo()
+            var waitingSince = System.nanoTime()
+            var frames = 0
+            var retries = 0
             while (true) {
+                // A new virtual display sometimes delivers nothing while the screen looks unchanged.
+                if (frames == 0 && retries < 3 && stopRequestedAt == 0L &&
+                    System.nanoTime() - waitingSince > 700_000_000L
+                ) {
+                    Log.w("PSR", "no video yet, attaching the surface again")
+                    display?.surface = null
+                    display?.surface = surface
+                    waitingSince = System.nanoTime()
+                    retries++
+                }
                 val index = codec.dequeueOutputBuffer(info, 10_000)
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     videoTrack = muxer.addTrack(codec.outputFormat)
@@ -143,6 +157,7 @@ class ScreenRecorder(
                     val codecConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                     val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
                     val pts = clock.adjust(info.presentationTimeUs)
+                    if (!codecConfig && info.size > 0) frames++
                     // After a pause, restart on a key frame so the video stays decodable.
                     if (!codecConfig && info.size > 0 && videoTrack >= 0 && pts != null && (!needKeyFrame || key)) {
                         needKeyFrame = false
