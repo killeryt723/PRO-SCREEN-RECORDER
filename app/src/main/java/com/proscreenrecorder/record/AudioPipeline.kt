@@ -67,7 +67,8 @@ class AudioPipeline(
                 .setBufferSizeInBytes(bufferBytes)
                 .build() to micGain
         }
-        check(sources.all { it.first.state == AudioRecord.STATE_INITIALIZED }) { "Audio input unavailable" }
+        val failed = sources.indexOfFirst { it.first.state != AudioRecord.STATE_INITIALIZED }
+        check(failed < 0) { "Audio input unavailable (${if (mode.usesSystem && failed == 0) "app sound" else "microphone"})" }
 
         val out = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, CHANNELS).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)

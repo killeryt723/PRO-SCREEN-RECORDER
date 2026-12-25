@@ -39,7 +39,7 @@ def tap(pattern, tries=10):
                 return time.time()
         time.sleep(2)
     shot("failure")
-    open("shots/logcat.txt", "w").write(shell("logcat -d | grep -iE 'audio|proscreen|projection|AndroidRuntime' | tail -250"))
+    open("shots/logcat.txt", "w").write(shell("logcat -d"))
     sys.exit(f"Not found on screen: {pattern}")
 
 
@@ -73,6 +73,8 @@ shell(f"am force-stop {PKG}")
 shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2 --ez tone true")
 time.sleep(6)
 shell("settings put system accelerometer_rotation 0")
+shell("logcat -G 8M")
+shell("logcat -c")
 tap("START RECORDING")
 time.sleep(4)
 tap("Start now|Start")
