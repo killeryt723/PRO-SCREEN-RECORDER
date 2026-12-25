@@ -1,12 +1,9 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
-**Changes and fixes since 0.3.0-test.17**
-- One recording is one video file, also when the phone rotates.
-- Audio no longer drifts late after rotating; a refused audio input is retried.
-- Stopping no longer risks hanging when no sound arrives; late first video frame fixed.
-- The last moment of sound is no longer cut off when you press Stop.
-- Recording stops and saves by itself before 3.8 GB or when storage is almost full.
-- The Record screen shows how long a recording can be.
+**Changes since 0.4.0-test.1**
+- New "Auto" video shape (the default): 5 seconds after Start the video takes the shape of the screen
+  you are on. This addresses portrait videos showing the screen tiny inside black.
+- If you had chosen Portrait, Landscape or Square before, choose Auto once on the Record screen.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -18,8 +15,8 @@
 
 **Still being built:** long recordings beyond 3.8 GB, recovery, floating controls, update checker.
 
-**Installing:** update over 0.3.0 directly. The stable release will use a new permanent key, so
-you will have to uninstall then: check first that your recordings are in the Gallery.
+**Installing:** update over the last test build directly. The stable release will use a new permanent
+key, so you will have to uninstall then: check first that your recordings are in the Gallery.
 
-**Please test (2 minutes):** choose "Landscape", record while a video with sound plays, rotate
-4-5 times, stop. Send the file, your phone model and Android version.
+**Please test:** choose Auto. (1) Record a portrait app. (2) Press Start, open a landscape game during
+the countdown. Send any video whose picture does not fill the frame.

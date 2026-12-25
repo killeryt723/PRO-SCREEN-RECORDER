@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 import android.view.Display
 import java.io.File
 import androidx.compose.runtime.getValue
@@ -53,6 +54,8 @@ class RecorderService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var file: File? = null
     private var stopReason: String? = null
+    /** The Auto shape waits a moment before starting; this is that waiting start. */
+    private var pending: Runnable? = null
 
     /** Ends the recording safely before the file or the storage limit is reached. */
     private val watchdog = object : Runnable {
@@ -84,14 +87,14 @@ class RecorderService : Service() {
             START -> start(intent)
             PAUSE -> recorder?.let { it.pause(); RecorderState.pause(); notifyState() }
             RESUME -> recorder?.let { it.resume(); RecorderState.resume(); notifyState() }
-            STOP -> finish()
+            STOP -> if (pending != null) cancelCountdown() else finish()
         }
-        if (recorder == null && !RecorderState.saving) stopSelf()
+        if (recorder == null && pending == null && !RecorderState.saving) stopSelf()
         return START_NOT_STICKY
     }
 
     private fun start(intent: Intent) {
-        if (recorder != null || RecorderState.saving) return
+        if (recorder != null || pending != null || RecorderState.saving) return
         RecorderState.message = null
         var config = RecordConfig.load(this)
         val micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -114,29 +117,63 @@ class RecorderService : Service() {
             projection = p
             // Required before createVirtualDisplay on Android 14+.
             p.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() = finish()
+                override fun onStop() = if (pending != null) cancelCountdown() else finish()
             }, main)
 
-            stopReason = null
-            check(Library(this).freeBytes() > Limits.MIN_FREE + 100_000_000) { "not enough free storage" }
-            val target = Library(this).newFile()
-            file = target
-            val r = ScreenRecorder(this, p, config, target)
-            recorder = r
-            val (canvas, shortSide) = VideoSize.canvas(screenSize(), config.orientation, config.shortSide)
-            val adjusted = r.start(canvas, shortSide)
-            RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
-            RecorderState.begin()
-            notifyState()
-            main.postDelayed(watchdog, 2_000)
+            if (config.orientation == Orientation.AUTO) {
+                RecorderState.message = "Recording starts in 5 seconds. Open what you want to record."
+                Toast.makeText(this, RecorderState.message, Toast.LENGTH_LONG).show()
+                val begin = Runnable {
+                    pending = null
+                    try {
+                        record(p, config, note)
+                    } catch (e: Exception) {
+                        fail(e)
+                        stopSelf()
+                    }
+                }
+                pending = begin
+                main.postDelayed(begin, COUNTDOWN_MS)
+            } else {
+                record(p, config, note)
+            }
         } catch (e: Exception) {
-            RecorderState.message = "Could not start recording: ${e.message}"
-            recorder?.let { runCatching { it.stop() } }
-            recorder = null
-            file?.delete()
-            projection?.stop()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            fail(e)
         }
+    }
+
+    private fun record(p: MediaProjection, config: RecordConfig, note: String?) {
+        stopReason = null
+        check(Library(this).freeBytes() > Limits.MIN_FREE + 100_000_000) { "not enough free storage" }
+        val target = Library(this).newFile()
+        file = target
+        val r = ScreenRecorder(this, p, config, target)
+        recorder = r
+        val (canvas, shortSide) = VideoSize.canvas(screenSize(), config.orientation, config.shortSide)
+        val adjusted = r.start(canvas, shortSide)
+        RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
+        RecorderState.begin()
+        notifyState()
+        main.postDelayed(watchdog, 2_000)
+    }
+
+    private fun fail(e: Exception) {
+        RecorderState.message = "Could not start recording: ${e.message}"
+        recorder?.let { runCatching { it.stop() } }
+        recorder = null
+        file?.delete()
+        file = null
+        projection?.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun cancelCountdown() {
+        pending?.let { main.removeCallbacks(it) }
+        pending = null
+        RecorderState.message = "Recording cancelled"
+        projection?.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun finish() {
@@ -201,6 +238,7 @@ class RecorderService : Service() {
         const val EXTRA_DATA = "data"
         private const val CHANNEL = "recording"
         private const val ID = 1
+        private const val COUNTDOWN_MS = 5_000L
 
         fun intent(context: Context, action: String) =
             Intent(context, RecorderService::class.java).setAction(action)

@@ -151,8 +151,9 @@ fun CaptureOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
     Text("Video shape", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
     Chips(Orientation.entries, config.orientation, { it.label }) { onConfig(config.copy(orientation = it)) }
     Text(
-        "One video per recording. Rotate freely: the screen is fitted without stretching or cropping, " +
-            "with black bars when its shape differs.",
+        "Auto: after you press Start there are 5 seconds to open your app or game, and the video takes " +
+            "that screen's shape. One video per recording: if you rotate later, or pick a shape that " +
+            "differs from the screen, the picture is fitted with black bars.",
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

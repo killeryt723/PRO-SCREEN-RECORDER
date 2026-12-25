@@ -274,8 +274,8 @@ shell("wm size 1080x2460")
 for side in (720, 1080):
     put_prefs("settings", f'<string name="orientation">PORTRAIT</string><int name="shortSide" value="{side}" />')
     session(f"portrait{side}", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "PORTRAIT", 2460)
-shell(f"run-as {PKG} rm -f shared_prefs/settings.xml")
 shell("wm size reset")
+put_prefs("settings", '<string name="orientation">LANDSCAPE</string>')
 # Control without any rotation: shows whether audio trouble comes from rotating or is always there.
 session("E", [(None, 40)], P)
 session("A", [(None, 8), (L, 8), (P, 8)], P)
@@ -323,6 +323,43 @@ def smoke(name, audio, seconds, max_file=None):
     else:
         report.append(f"PASS: {name}: {audio} recording saved and decodes (sound content not checked)\n")
 
+
+
+
+def auto_shape(name, held):
+    """Auto shape: press Start in portrait, turn the phone during the countdown, then check the video."""
+    shell(f"am force-stop {PKG}")
+    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
+    put_prefs("settings", '<string name="orientation">AUTO</string>')
+    rotate(PORTRAIT)
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(6)
+    tap("START RECORDING")
+    time.sleep(3)
+    tap("Start now|Start")
+    rotate(held)
+    time.sleep(14)
+    tap("Stop & save")
+    time.sleep(10)
+    files = shell(f"run-as {PKG} ls files/recordings").split()
+    if len(files) != 1:
+        problems.append(f"{name}: expected one file, found {len(files)}")
+        return
+    path = f"shots/session_{name}.mp4"
+    with open(path, "wb") as out:
+        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
+    size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
+                "-of", "csv=p=0", path]).stdout.decode().strip()
+    width, height = map(int, size.split(",")[:2])
+    w, h = content_box(path, 3)
+    if (width > height) != (held == LANDSCAPE) or w < 0.94 * width or h < 0.94 * height:
+        problems.append(f"{name}: video {width}x{height} picture {w}x{h}")
+    else:
+        report.append(f"PASS: {name}: video {width}x{height} is filled by the picture\n")
+
+
+auto_shape("auto-portrait", PORTRAIT)
+auto_shape("auto-landscape", LANDSCAPE)
 
 rotate(P)
 smoke("no audio", "NONE", 12)

@@ -88,6 +88,12 @@ class MediaTest {
     }
 
     @Test
+    fun autoShapeFollowsTheScreenAtStart() {
+        assertEquals(Size(1080, 2460) to 1080, VideoSize.canvas(Size(1080, 2460), Orientation.AUTO, 1080))
+        assertEquals(Size(2460, 1080) to 720, VideoSize.canvas(Size(2460, 1080), Orientation.AUTO, 720))
+    }
+
+    @Test
     fun mixAppliesGainAndClips() {
         val out = ShortArray(3)
         Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)

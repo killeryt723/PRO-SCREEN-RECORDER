@@ -126,6 +126,8 @@ object VideoSize {
         val long = maxOf(screen.width, screen.height)
         val short = minOf(screen.width, screen.height)
         return when (orientation) {
+            // The screen as it is held at the moment recording begins.
+            Orientation.AUTO -> screen to shortSide
             Orientation.LANDSCAPE -> Size(long, short) to shortSide
             Orientation.PORTRAIT -> Size(short, long) to shortSide
             // A larger side keeps both orientations reasonably sharp.

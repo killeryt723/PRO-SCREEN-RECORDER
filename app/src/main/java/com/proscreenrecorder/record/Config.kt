@@ -11,6 +11,7 @@ enum class AudioMode(val label: String, val usesSystem: Boolean, val usesMic: Bo
 
 /** Shape of the video, fixed for a whole session. The phone itself can rotate freely. */
 enum class Orientation(val label: String) {
+    AUTO("Auto"),
     LANDSCAPE("Landscape (games)"),
     PORTRAIT("Portrait"),
     SQUARE("Square (both)"),
@@ -24,7 +25,7 @@ data class RecordConfig(
     val micGain: Float = 1f,
     val systemGain: Float = 1f,
     val singleApp: Boolean = false,
-    val orientation: Orientation = Orientation.LANDSCAPE,
+    val orientation: Orientation = Orientation.AUTO,
 ) {
     fun save(context: Context) {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
