@@ -69,63 +69,140 @@ tap("Appearance")
 time.sleep(2)
 shot("5_settings_themes")
 
-shell(f"am force-stop {PKG}")
-shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2 --ez tone true")
-time.sleep(6)
-shell("settings put system accelerometer_rotation 0")
-shell("logcat -G 8M")
-shell("logcat -c")
-tap("START RECORDING")
-time.sleep(4)
-tap("Start now|Start")
-time.sleep(5)
-shot("6_recording")
-open("shots/audio_state.txt", "w").write(
-    shell("dumpsys media.audio_policy") + shell("dumpsys audio") + shell("dumpsys media.audio_flinger"),
-)
-shell("settings put system user_rotation 1")
-time.sleep(7)
-shot("6b_landscape")
-shell("settings put system user_rotation 0")
-time.sleep(7)
-tap("Pause")
-time.sleep(3)
-tap("Resume")
-time.sleep(4)
-tap("Stop & save")
-time.sleep(10)
-shot("7_saved")
+PORTRAIT, LANDSCAPE = 0, 1
+report, problems = [], []
 
-open("shots/logcat.txt", "w").write(shell("logcat -d"))
-names = sorted(shell(f"run-as {PKG} ls files/recordings").split(), key=lambda n: (len(n), n))
-report, problems, shapes = [], [], []
-for number, name in enumerate(names, 1):
-    path = f"shots/part{number}.mp4"
-    with open(path, "wb") as out:
-        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{name}"))
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration", "-of", "compact", path],
-        check=True, capture_output=True, text=True,
-    ).stdout
-    volume = subprocess.run(
-        ["ffmpeg", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True,
+
+def rotate(value):
+    shell(f"settings put system user_rotation {value}")
+
+
+def run(args):
+    return subprocess.run(args, check=True, capture_output=True)
+
+
+def content_box(path, at):
+    """Size of the non-black area of the frames around a moment."""
+    log = subprocess.run(
+        ["ffmpeg", "-ss", f"{at:.1f}", "-i", path, "-frames:v", "5", "-vf", "cropdetect=limit=24:round=2:reset=0",
+         "-an", "-f", "null", "-"], capture_output=True, text=True,
     ).stderr
-    loud = re.search(r"max_volume: (-?[\d.]+) dB", volume)
-    loud = float(loud.group(1)) if loud else -999.0
-    report.append(f"part{number} max_volume={loud}\n{probe}")
+    found = re.findall(r"crop=(\d+):(\d+):", log)
+    return tuple(map(int, found[-1])) if found else (0, 0)
+
+
+def rising(times_and_on):
+    was = True  # ignore a marker already showing at the very start
+    out = []
+    for when, on in times_and_on:
+        if on and not was:
+            out.append(when)
+        was = on
+    return out
+
+
+def sync_offsets(path):
+    """Seconds between each magenta flash and the nearest beep."""
+    stats = run(["ffmpeg", "-i", path, "-an", "-vf", "signalstats,metadata=print:file=-", "-f", "null", "-"]).stdout
+    frames, when = [], 0.0
+    for line in stats.decode().splitlines():
+        if "pts_time:" in line:
+            when = float(line.split("pts_time:")[1])
+        elif "signalstats.VAVG=" in line:
+            frames.append((when, float(line.split("=")[1]) > 140))
+    start = float(run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=start_time",
+                       "-of", "csv=p=0", path]).stdout.strip() or 0)
+    pcm = run(["ffmpeg", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]).stdout
+    samples = memoryview(pcm).cast("h")
+    levels = [(start + i / 8000, max(map(abs, samples[i:i + 80])) > 8000) for i in range(0, len(samples) - 80, 80)]
+    beeps = rising(levels)
+    return [(f, min((f - b for b in beeps), key=abs)) for f in rising(frames) if beeps]
+
+
+def session(name, steps, start_rotation):
+    """steps: (action, seconds) where action is a rotation, "pause" or None."""
+    shell(f"am force-stop {PKG}")
+    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
+    rotate(start_rotation)
+    time.sleep(2)
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2 --ez tone true")
+    time.sleep(6)
+    tap("START RECORDING")
+    time.sleep(3)
+    started = tap("Start now|Start")
+    paused_for, phases, current = 0.0, [], start_rotation
+    for action, seconds in steps:
+        if action == "pause":
+            begin = tap("Pause")
+            time.sleep(seconds)
+            paused_for += tap("Resume") - begin
+            continue
+        if action is not None:
+            rotate(action)
+            current = action
+        begin = time.time() - started - paused_for
+        time.sleep(seconds)
+        phases.append((current, (begin + time.time() - started - paused_for) / 2))
+        if name == "C":
+            shot(f"C_{len(phases)}")
+    expected = tap("Stop & save") - started - paused_for
+    time.sleep(10)
+
+    files = shell(f"run-as {PKG} ls files/recordings").split()
+    if len(files) != 1:
+        problems.append(f"{name}: expected one file, found {len(files)}")
+        return
+    path = f"shots/session_{name}.mp4"
+    with open(path, "wb") as out:
+        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
+    probe = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration",
+                 "-of", "compact", path]).stdout.decode()
     size = re.search(r"width=(\d+)\|height=(\d+)", probe)
     lengths = [float(v) for v in re.findall(r"duration=([\d.]+)", probe)]
     if not size or len(lengths) != 2:
-        problems.append(f"part{number} lacks video or audio")
-        continue
-    shapes.append("L" if int(size.group(1)) > int(size.group(2)) else "P")
-    if abs(lengths[0] - lengths[1]) > 1.5:
-        problems.append(f"part{number} audio/video length mismatch")
-    if loud < -40:
-        problems.append(f"part{number} is silent")
-report.append(f"shapes={''.join(shapes)}\n")
-if "".join(shapes) != "PLP":
-    problems.append("Rotation did not give portrait, landscape, portrait files")
+        problems.append(f"{name}: video or audio track missing")
+        return
+    width, height = map(int, size.groups())
+    report.append(f"{name}: one file {width}x{height} video/audio={lengths} expected={expected:.1f}\n")
+    if width <= height:
+        problems.append(f"{name}: canvas is not landscape")
+    if abs(lengths[0] - lengths[1]) > 1.0 or abs(max(lengths) - expected) > 5:
+        problems.append(f"{name}: lengths do not match")
+    errors = run(["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"]).stderr.decode().strip()
+    if errors:
+        problems.append(f"{name}: decode errors: {errors[:200]}")
+    log = subprocess.run(["ffmpeg", "-i", path, "-af", "silencedetect=noise=-45dB:d=0.3", "-vf",
+                          "blackdetect=d=0.1:pic_th=0.99", "-f", "null", "-"], capture_output=True, text=True).stderr
+    gaps = [float(v) for v in re.findall(r"silence_start: (-?[\d.]+)", log) if 1 < float(v) < lengths[0] - 1.5]
+    black = re.findall(r"black_start:\S+ black_end:\S+ black_duration:\S+", log)
+    report.append(f"{name}: audio gaps={gaps} black={black}\n")
+    if gaps:
+        problems.append(f"{name}: audio interrupted")
+    if black:
+        problems.append(f"{name}: black frames")
+    # The visible picture must have the screen's own shape in both orientations.
+    for rotation, at in phases:
+        w, h = content_box(path, at)
+        want = 2400 / 1080 if rotation == LANDSCAPE else 1080 / 2400
+        report.append(f"{name}: t={at:.0f}s {'landscape' if rotation else 'portrait'} picture={w}x{h}\n")
+        if not h or abs(w / h / want - 1) > 0.06 or abs(h - height) > 0.06 * height:
+            problems.append(f"{name}: wrong picture shape at {at:.0f}s")
+    offsets = sync_offsets(path)
+    values = [o for _, o in offsets]
+    report.append(f"{name}: flash-beep offsets ms={[round(o * 1000) for o in values]}\n")
+    if len(values) < max(3, lengths[0] / 6):
+        problems.append(f"{name}: too few sync markers")
+    elif max(map(abs, values)) > 0.4 or max(values) - min(values) > 0.3:
+        problems.append(f"{name}: audio and video out of sync")
+
+
+shell("settings put system accelerometer_rotation 0")
+P, L = PORTRAIT, LANDSCAPE
+session("A", [(None, 8), (L, 8), (P, 8)], P)
+session("B", [(None, 8), (P, 8), (L, 8)], L)
+session("C", [(None, 6), (L, 6), (P, 6), ("pause", 3), (L, 6), (P, 5), (L, 5), (P, 5)], P)
+session("D", [(None, 15)] + [(L, 15), (P, 15)] * 4, P)
+rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")
 report.extend(f"PROBLEM: {p}\n" for p in problems)

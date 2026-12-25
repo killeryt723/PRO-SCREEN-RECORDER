@@ -8,26 +8,24 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.Surface
 import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Records one projection into one or more MP4 files. An MP4 video track has a fixed size,
- * so a change of orientation or app window size finishes the file and starts the next one.
+ * Records one session into one MP4. The canvas and encoder never change: when the phone rotates
+ * or the app window changes size, Android scales the picture to fit inside the canvas,
+ * keeping its aspect ratio and leaving the unused area black.
  */
 class ScreenRecorder(
     private val context: Context,
     private val projection: MediaProjection,
     private val config: RecordConfig,
-    private val newFile: () -> File,
+    private val file: File,
 ) {
     private var display: VirtualDisplay? = null
-    private var segment: Segment? = null
+    private var encoding: Encoding? = null
     private var paused = false
-    private var source = Size(0, 0)
-    private val finished = mutableListOf<File>()
     private var systemHeard = false
 
     /** True when app sound was requested but only silence arrived. */
@@ -35,10 +33,9 @@ class ScreenRecorder(
 
     /** Returns a message when the requested settings had to be changed. */
     @Synchronized
-    fun start(width: Int, height: Int): String? {
-        source = Size(width, height)
-        val next = Segment(source)
-        segment = next
+    fun start(canvas: Size, shortSide: Int): String? {
+        val next = Encoding(canvas, shortSide)
+        encoding = next
         display = projection.createVirtualDisplay(
             "ProScreenRecorder", next.size.width, next.size.height,
             context.resources.configuration.densityDpi,
@@ -52,32 +49,16 @@ class ScreenRecorder(
         }
     }
 
-    /** The captured screen or app window changed size. */
-    @Synchronized
-    fun resize(width: Int, height: Int) {
-        val target = display ?: return
-        if (width <= 0 || height <= 0 || sameShape(source, Size(width, height))) return
-        source = Size(width, height)
-        target.surface = null
-        segment?.let { close(it, keepShort = false) }
-        segment = null
-        val next = Segment(source)
-        segment = next
-        target.resize(next.size.width, next.size.height, context.resources.configuration.densityDpi)
-        target.surface = next.surface
-        next.run()
-    }
-
     @Synchronized
     fun pause() {
         paused = true
-        segment?.clock?.pause(System.nanoTime() / 1000)
+        encoding?.clock?.pause(System.nanoTime() / 1000)
     }
 
     @Synchronized
     fun resume() {
         paused = false
-        val s = segment ?: return
+        val s = encoding ?: return
         s.needKeyFrame = true
         s.clock.resume(System.nanoTime() / 1000)
         s.codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
@@ -86,37 +67,23 @@ class ScreenRecorder(
         display?.surface = s.surface
     }
 
-    /** Finalises and returns every usable file. */
+    /** Finalises the file. Returns false if nothing usable was written. */
     @Synchronized
-    fun stop(): List<File> {
-        segment?.let { close(it, keepShort = finished.isEmpty()) }
-        segment = null
+    fun stop(): Boolean {
+        val ok = encoding?.finish() ?: false
+        encoding = null
         display?.release()
         display = null
-        return finished.toList()
+        return ok
     }
 
-    private fun close(s: Segment, keepShort: Boolean) {
-        val ok = s.finish()
-        // Very short pieces appear while a rotation or app switch is still settling.
-        if (ok && (keepShort || SystemClock.elapsedRealtime() - s.startedAt > 1500)) finished += s.file
-        else s.file.delete()
-    }
-
-    private fun sameShape(a: Size, b: Size): Boolean {
-        val ratio = (a.width.toFloat() / a.height) / (b.width.toFloat() / b.height)
-        return ratio > 0.97f && ratio < 1.03f
-    }
-
-    private inner class Segment(input: Size) {
-        val file = newFile()
+    private inner class Encoding(input: Size, shortSide: Int) {
         val clock = PauseClock()
         val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val size: Size
         val fps: Int
         val reduced: Boolean
         val surface: Surface
-        val startedAt = SystemClock.elapsedRealtime()
         @Volatile var needKeyFrame = false
         @Volatile private var stopRequestedAt = 0L
         private val muxer: Muxer
@@ -127,7 +94,7 @@ class ScreenRecorder(
         init {
             val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
             val rates = listOf(config.fps, 30).filter { it <= config.fps }.distinct()
-            val wanted = minOf(config.shortSide, minOf(input.width, input.height))
+            val wanted = minOf(shortSide, minOf(input.width, input.height))
             // Step down gently, so an encoder limit costs as little resolution as possible.
             val choice = generateSequence(wanted) { it - 16 }.takeWhile { it >= minOf(wanted, 240) }
                 .flatMap { side -> rates.asSequence().map { fps -> side to fps } }

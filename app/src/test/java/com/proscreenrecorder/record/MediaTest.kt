@@ -37,6 +37,15 @@ class MediaTest {
     }
 
     @Test
+    fun canvasShapeDoesNotDependOnHowThePhoneIsHeld() {
+        for (screen in listOf(Size(1080, 2400), Size(2400, 1080))) {
+            assertEquals(Size(2400, 1080), VideoSize.canvas(screen, Orientation.LANDSCAPE, 1080).first)
+            assertEquals(Size(1080, 2400), VideoSize.canvas(screen, Orientation.PORTRAIT, 1080).first)
+            assertEquals(Size(2400, 2400) to 1440, VideoSize.canvas(screen, Orientation.SQUARE, 1080))
+        }
+    }
+
+    @Test
     fun mixAppliesGainAndClips() {
         val out = ShortArray(3)
         Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)

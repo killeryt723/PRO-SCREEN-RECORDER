@@ -65,9 +65,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="ProScreenRecorder-0.3.0-test.${GITHUB_RUN_NUMBER}.apk"
+          apk="ProScreenRecorder-0.4.0-test.${GITHUB_RUN_NUMBER}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
-          gh release create "v0.3.0-test.${GITHUB_RUN_NUMBER}" "$apk" \
+          gh release create "v0.4.0-test.${GITHUB_RUN_NUMBER}" "$apk" \
             --prerelease --target "$GITHUB_SHA" \
-            --title "TEST BUILD 0.3.0-test.${GITHUB_RUN_NUMBER} (pre-release)" \
-            --notes "Test build, not stable. Debug-signed. Passed unit tests, lint and emulator tests (full screen, tone capture, rotation, pause). Single app capture and microphone are not tested. Not verified on a physical phone. Uninstall 0.2.0-test.8 first: its signing key was not kept. If Android refuses to update an older build, uninstall it first; app-private recordings are then removed."
+            --title "TEST BUILD 0.4.0-test.${GITHUB_RUN_NUMBER} (pre-release)" \
+            --notes "Test build, not stable. One video per recording, also across rotations (emulator sessions A-D, including 2+ minutes). Full screen with a test tone only: single app capture, microphone, real games and real phones are not verified."

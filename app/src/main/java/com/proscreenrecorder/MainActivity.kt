@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import kotlin.math.PI
+import kotlinx.coroutines.delay
 import kotlin.math.sin
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
@@ -16,10 +17,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +60,7 @@ class MainActivity : ComponentActivity() {
 
     /** Debug builds only: a known sound for the CI emulator to check audio capture against. */
     private fun playTestTone() {
-        val samples = ShortArray(48_000) { (sin(2 * PI * 440 * it / 48_000) * 12_000).toInt().toShort() }
+        val samples = ShortArray(96_000) { (sin(2 * PI * 440 * it / 48_000) * if (it % 96_000 < 9_600) 16_000 else 2_000).toInt().toShort() }
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
             .setAudioFormat(
@@ -133,6 +137,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        var flash by remember { mutableStateOf(false) }
+        LaunchedEffect(testTone) {
+            val tone = testTone ?: return@LaunchedEffect
+            while (true) {
+                flash = tone.playbackHeadPosition % 96_000 < 9_600
+                delay(10)
+            }
+        }
+
         AppTheme(preset) {
             ThemedBackground {
                 Scaffold(
@@ -164,5 +177,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (flash) Box(Modifier.fillMaxSize().background(Color.Magenta))
     }
 }

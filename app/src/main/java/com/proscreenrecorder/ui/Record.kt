@@ -136,11 +136,11 @@ fun CaptureOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
         if (singleAppSupported) "In Android's prompt, choose \"A single app\", then pick the app"
         else "Needs Android 14 or newer. This phone can record the full screen.",
     ) { onConfig(config.copy(singleApp = true)) }
-    Text("Video orientation", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
+    Text("Video shape", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
     Chips(Orientation.entries, config.orientation, { it.label }) { onConfig(config.copy(orientation = it)) }
     Text(
-        if (config.orientation == Orientation.AUTO) "Each rotation or app size change starts a new file."
-        else "One file. For landscape games choose Landscape; other shapes get black bars.",
+        "One video per recording. Rotate freely: the screen is fitted without stretching or cropping, " +
+            "with black bars when its shape differs.",
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

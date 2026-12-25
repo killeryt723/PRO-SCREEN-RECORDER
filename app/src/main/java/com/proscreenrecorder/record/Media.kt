@@ -39,6 +39,18 @@ class PauseClock {
 data class Size(val width: Int, val height: Int)
 
 object VideoSize {
+    /** Canvas shape for a screen of this size, and the short side to encode it at. */
+    fun canvas(screen: Size, orientation: Orientation, shortSide: Int): Pair<Size, Int> {
+        val long = maxOf(screen.width, screen.height)
+        val short = minOf(screen.width, screen.height)
+        return when (orientation) {
+            Orientation.LANDSCAPE -> Size(long, short) to shortSide
+            Orientation.PORTRAIT -> Size(short, long) to shortSide
+            // A larger side keeps both orientations reasonably sharp.
+            Orientation.SQUARE -> Size(long, long) to shortSide * 4 / 3
+        }
+    }
+
     /** Scales [input] so its short side is [shortSide], keeping the aspect ratio. */
     fun scale(input: Size, shortSide: Int, widthAlign: Int, heightAlign: Int): Size {
         val scale = shortSide.toDouble() / minOf(input.width, input.height)
