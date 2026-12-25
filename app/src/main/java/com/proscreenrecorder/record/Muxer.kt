@@ -17,6 +17,8 @@ class Muxer(file: File, private val expectedTracks: Int) {
     private var started = false
     var samplesWritten = 0
         private set
+    @Volatile var bytesWritten = 0L
+        private set
 
     @Synchronized
     fun addTrack(format: MediaFormat): Int {
@@ -47,6 +49,7 @@ class Muxer(file: File, private val expectedTracks: Int) {
         lastPts[track] = info.presentationTimeUs
         muxer.writeSampleData(track, buffer, info)
         samplesWritten++
+        bytesWritten += info.size
     }
 
     /** An empty end-of-stream sample sets the duration of the track's last sample. */

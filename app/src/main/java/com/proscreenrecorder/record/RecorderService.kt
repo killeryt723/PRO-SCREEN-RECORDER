@@ -24,6 +24,7 @@ import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.proscreenrecorder.BuildConfig
 import com.proscreenrecorder.data.Library
 import kotlin.concurrent.thread
 
@@ -51,6 +52,22 @@ class RecorderService : Service() {
     private var projection: MediaProjection? = null
     private val main = Handler(Looper.getMainLooper())
     private var file: File? = null
+    private var stopReason: String? = null
+
+    /** Ends the recording safely before the file or the storage limit is reached. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val r = recorder ?: return
+            // Debug builds let the emulator test use a tiny limit.
+            val max = if (BuildConfig.DEBUG) {
+                getSharedPreferences("debug", MODE_PRIVATE).getLong("maxFile", Limits.MAX_FILE)
+            } else {
+                Limits.MAX_FILE
+            }
+            stopReason = Limits.stopReason(r.bytesWritten, Library(this@RecorderService).freeBytes(), max)
+            if (stopReason != null) finish() else main.postDelayed(this, 2_000)
+        }
+    }
 
     private fun screenSize(): Size {
         val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -100,6 +117,8 @@ class RecorderService : Service() {
                 override fun onStop() = finish()
             }, main)
 
+            stopReason = null
+            check(Library(this).freeBytes() > Limits.MIN_FREE + 100_000_000) { "not enough free storage" }
             val target = Library(this).newFile()
             file = target
             val r = ScreenRecorder(this, p, config, target)
@@ -109,6 +128,7 @@ class RecorderService : Service() {
             RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
             RecorderState.begin()
             notifyState()
+            main.postDelayed(watchdog, 2_000)
         } catch (e: Exception) {
             RecorderState.message = "Could not start recording: ${e.message}"
             recorder?.let { runCatching { it.stop() } }
@@ -123,6 +143,7 @@ class RecorderService : Service() {
         val r = recorder ?: return
         val target = file ?: return
         recorder = null
+        main.removeCallbacks(watchdog)
         RecorderState.recording = false
         RecorderState.saving = true
         thread(name = "save") {
@@ -140,6 +161,7 @@ class RecorderService : Service() {
             } else if (ok && r.systemSilent) {
                 result += "\nNo app sound was captured. The app may block audio capture, or nothing was playing."
             }
+            stopReason?.let { result = "$it\n$result" }
             main.post {
                 RecorderState.saving = false
                 RecorderState.message = result

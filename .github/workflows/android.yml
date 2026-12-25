@@ -29,6 +29,15 @@ jobs:
             ~/.android/debug.keystore
             ~/.config/.android/debug.keystore
           key: test-signing-key-v2
+      - name: Choose the test version and fetch the last published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName \
+                --jq '[.[].tagName | select(startswith("v0.4.0-test."))] | length')
+          echo "APP_VERSION=0.4.0-test.$((n + 1))" >> "$GITHUB_ENV"
+          last=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
+          [ -z "$last" ] || gh release download "$last" --repo "$GITHUB_REPOSITORY" -p '*.apk' -O previous.apk
       - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
       - name: Enable KVM
         run: |
@@ -65,10 +74,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          name="0.4.0-experimental.${GITHUB_RUN_NUMBER}"
-          apk="ProScreenRecorder-${name}.apk"
+          name="${APP_VERSION}"
+          apk="ProScreenRecorder-${name}-experimental.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          {
+            cat docs/EXPERIMENTAL_NOTES.md
+            printf '\n**Version** %s | **Build date** %s | **Commit** %s\n' "$name" "$(date -u +%F)" "${GITHUB_SHA::7}"
+            printf '\n**Automated emulator results for this exact build**\n```\n'
+            grep -E '^(PASS|NOT RUN|KNOWN FAILURE|PROBLEM)|: one file|sync median|audio gaps' shots/probe.txt
+            printf '```\nUnit tests and lint passed. Nothing has been tested on a physical phone.\n'
+          } > notes.md
           gh release create "v${name}" "$apk" \
             --prerelease --target "$GITHUB_SHA" \
-            --title "EXPERIMENTAL ${name} (not stable)" \
-            --notes-file docs/EXPERIMENTAL_NOTES.md
+            --title "EXPERIMENTAL v${name} (not stable)" \
+            --notes-file notes.md

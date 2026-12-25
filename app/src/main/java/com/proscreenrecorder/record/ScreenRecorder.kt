@@ -33,6 +33,9 @@ class ScreenRecorder(
     /** True when audio was requested but the phone delivered none at all. */
     val noAudio get() = audioMissing
 
+    /** Encoded bytes in the file so far. */
+    val bytesWritten get() = encoding?.bytesWritten ?: 0L
+
     /** True when app sound was requested but only silence arrived. */
     val systemSilent get() = config.audio.usesSystem && !systemHeard
 
@@ -92,6 +95,7 @@ class ScreenRecorder(
         @Volatile var needKeyFrame = false
         @Volatile private var stopRequestedAt = 0L
         private val muxer: Muxer
+        val bytesWritten get() = muxer.bytesWritten
         private var audio: AudioPipeline? = null
         private var worker: Thread? = null
         private var videoTrack = -1

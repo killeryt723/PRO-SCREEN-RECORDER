@@ -30,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.proscreenrecorder.record.Limits
+import com.proscreenrecorder.data.Library
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -119,6 +122,15 @@ fun RecordScreen(
             GlowCard {
                 Text("Quality", fontWeight = FontWeight.Bold)
                 QualityOptions(config, onConfig)
+                val context = LocalContext.current
+                val minutes = Limits.minutes(
+                    Library(context).freeBytes(), config.mbps, config.audio != AudioMode.NONE,
+                )
+                Text(
+                    "One recording can hold about $minutes min of fast-moving video at this bitrate. " +
+                        "It then stops and saves by itself.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

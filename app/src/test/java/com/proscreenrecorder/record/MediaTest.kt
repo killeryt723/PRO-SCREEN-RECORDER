@@ -78,6 +78,16 @@ class MediaTest {
     }
 
     @Test
+    fun recordingStopsBeforeFileOrStorageRunsOut() {
+        val plenty = 100_000_000_000L
+        assertNull(Limits.stopReason(1_000, plenty))
+        assertEquals("Stopped at the file size limit.", Limits.stopReason(Limits.MAX_FILE, plenty))
+        assertEquals("Stopped because storage is almost full.", Limits.stopReason(1_000, Limits.MIN_FREE - 1))
+        assertEquals(62L, Limits.minutes(plenty, 8, true))
+        assertEquals(0L, Limits.minutes(0, 8, true))
+    }
+
+    @Test
     fun mixAppliesGainAndClips() {
         val out = ShortArray(3)
         Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)

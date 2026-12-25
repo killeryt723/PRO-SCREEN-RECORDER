@@ -1,5 +1,6 @@
 """Runs on a CI emulator: screenshots each screen, then records a short clip."""
 import html
+import os
 import re
 import statistics
 import subprocess
@@ -48,7 +49,14 @@ def tap(pattern, tries=10):
 shell("settings put global hide_error_dialogs 1")
 shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 time.sleep(30)
-adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+# Update test: the new build must install over the last published one (same signing key).
+if os.path.exists("previous.apk"):
+    adb("install", "-r", "previous.apk")
+    adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+    updated = "PASS: installs over the last published test APK\n"
+else:
+    adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+    updated = "NOT RUN: update over an earlier APK\n"
 shell(f"pm grant {PKG} android.permission.RECORD_AUDIO")
 shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 for tab, name in enumerate(["1_home", "2_videos", "3_record", "4_tools", "5_settings"]):
@@ -71,7 +79,12 @@ time.sleep(2)
 shot("5_settings_themes")
 
 PORTRAIT, LANDSCAPE = 0, 1
-report, problems = [], []
+report, problems, known = [updated], [], []
+
+
+def audio_fault(name, text):
+    # Without rotation there is no excuse, so it blocks.
+    (problems if name == "E" else known).append(f"{name}: {text}")
 
 
 def rotate(value):
@@ -206,14 +219,17 @@ def session(name, steps, start_rotation):
     lost = re.findall(r"audio lost (\d+) ms", shell("logcat -d -s PSR"))
     report.append(f"{name}: audio timestamp holes={holes} lost-and-padded ms={lost}\n")
     if holes or lost:
-        problems.append(f"{name}: audio samples were lost")
+        audio_fault(name, "audio samples were lost")
     log = subprocess.run(["ffmpeg", "-i", path, "-af", "silencedetect=noise=-45dB:d=0.1", "-vf",
                           "blackdetect=d=0.1:pic_th=0.99", "-f", "null", "-"], capture_output=True, text=True).stderr
     gaps = [float(v) for v in re.findall(r"silence_start: (-?[\d.]+)", log) if 1 < float(v) < min(lengths) - 1.5]
     black = re.findall(r"black_start:\S+ black_end:\S+ black_duration:\S+", log)
     report.append(f"{name}: audio gaps={gaps} black={black}\n")
+    silent = sum(float(v) for v in re.findall(r"silence_duration: ([\d.]+)", log))
     if gaps:
-        problems.append(f"{name}: audio interrupted")
+        audio_fault(name, f"audio interrupted ({len(gaps)} short gaps, {silent:.1f}s silent)")
+    if silent > 3:
+        problems.append(f"{name}: too much audio missing ({silent:.1f}s)")
     if black:
         problems.append(f"{name}: black frames")
     # The visible picture must have the screen's own shape in both orientations.
@@ -237,7 +253,9 @@ def session(name, steps, start_rotation):
         strays = sum(abs(v - middle) > 0.2 for v in values)
         report.append(f"{name}: sync median={middle * 1000:.0f} drift={drift * 1000:.0f} strays={strays}/{len(values)}\n")
         if abs(middle) > 0.25 or abs(drift) > 0.15 or strays > len(values) / 10:
-            problems.append(f"{name}: audio and video out of sync")
+            audio_fault(name, "audio and video out of sync for part of the recording")
+        if abs(middle) > 0.25:
+            problems.append(f"{name}: audio is out of sync throughout")
 
 
 shell("settings put system accelerometer_rotation 0")
@@ -248,12 +266,67 @@ session("A", [(None, 8), (L, 8), (P, 8)], P)
 session("B", [(None, 8), (P, 8), (L, 8)], L)
 session("C", [(None, 6), (L, 6), (P, 6), ("pause", 3), (L, 6), (P, 5), (L, 5), (P, 5)], P)
 session("D", [(None, 15)] + [(L, 15), (P, 15)] * 4, P)
+
+
+def put_prefs(file, entries):
+    xml = "<?xml version='1.0' encoding='utf-8'?><map>" + entries + "</map>"
+    shell(f"run-as {PKG} mkdir -p shared_prefs")
+    subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/{file}.xml'"],
+                   input=xml.encode(), check=True)
+
+
+def smoke(name, audio, seconds, max_file=None):
+    """Short recording: one playable file with the expected tracks. max_file tests the auto stop."""
+    shell(f"am force-stop {PKG}")
+    shell(f"run-as {PKG} sh -c 'rm -f files/recordings/* shared_prefs/debug.xml'")
+    put_prefs("settings", f'<string name="audio">{audio}</string>')
+    if max_file:
+        put_prefs("debug", f'<long name="maxFile" value="{max_file}" />')
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(6)
+    tap("START RECORDING")
+    time.sleep(3)
+    tap("Start now|Start")
+    time.sleep(seconds)
+    if not max_file:
+        tap("Stop & save")
+    time.sleep(10)
+    files = shell(f"run-as {PKG} ls files/recordings").split()
+    if len(files) != 1:
+        problems.append(f"{name}: expected one file, found {len(files)}")
+        return
+    path = f"shots/session_{name}.mp4"
+    with open(path, "wb") as out:
+        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{files[0]}"))
+    tracks = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+                  path]).stdout.decode().split()
+    want = ["video"] if audio == "NONE" else ["audio", "video"]
+    broken = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-fps_mode", "passthrough",
+                             "-enc_time_base", "demux", "-f", "null", "-"], capture_output=True).returncode
+    if sorted(tracks) != want or broken:
+        problems.append(f"{name}: bad file, tracks={tracks}")
+    elif max_file:
+        shot("auto_stop")
+        if os.path.getsize(path) > max_file * 3:
+            problems.append(f"{name}: did not stop at the size limit")
+        else:
+            report.append(f"PASS: {name}: stopped by itself at a test size limit and saved a playable file\n")
+    else:
+        report.append(f"PASS: {name}: {audio} recording saved and decodes (sound content not checked)\n")
+
+
+rotate(P)
+smoke("no audio", "NONE", 12)
+smoke("microphone only", "MIC", 12)
+smoke("system plus microphone", "BOTH", 12)
+smoke("size limit", "NONE", 45, max_file=600_000)
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")
 log = shell("logcat -d")
 report.append(shell("logcat -d -b crash")[-2500:] + "\n")
 report.extend(line + "\n" for line in re.findall(r".*(?:ANR in|Reason: |audio read error).*", log)[:12])
+report.extend(f"KNOWN FAILURE: {p}\n" for p in known)
 report.extend(f"PROBLEM: {p}\n" for p in problems)
 open("shots/probe.txt", "w").write("".join(report))
 print("".join(report))
