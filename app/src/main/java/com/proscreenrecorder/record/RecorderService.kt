@@ -118,7 +118,7 @@ class RecorderService : Service() {
         }
         try {
             var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            if (config.audio.usesMic && android.os.Build.VERSION.SDK_INT >= 30) {
+            if (config.audio != AudioMode.NONE && android.os.Build.VERSION.SDK_INT >= 30) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
             startForeground(ID, notification(), type)

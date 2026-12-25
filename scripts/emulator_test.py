@@ -80,6 +80,9 @@ time.sleep(4)
 tap("Start now|Start")
 time.sleep(5)
 shot("6_recording")
+open("shots/audio_state.txt", "w").write(
+    shell("dumpsys media.audio_policy") + shell("dumpsys audio") + shell("dumpsys media.audio_flinger"),
+)
 shell("settings put system user_rotation 1")
 time.sleep(7)
 shot("6b_landscape")
@@ -93,6 +96,7 @@ tap("Stop & save")
 time.sleep(10)
 shot("7_saved")
 
+open("shots/logcat.txt", "w").write(shell("logcat -d"))
 names = sorted(shell(f"run-as {PKG} ls files/recordings").split(), key=lambda n: (len(n), n))
 report, problems, shapes = [], [], []
 for number, name in enumerate(names, 1):
