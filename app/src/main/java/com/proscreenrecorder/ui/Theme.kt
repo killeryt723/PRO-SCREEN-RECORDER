@@ -105,7 +105,16 @@ fun AppTheme(preset: Preset, content: @Composable () -> Unit) {
 fun ThemedBackground(content: @Composable () -> Unit) {
     val p = LocalPreset.current
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.backgroundTop, p.backgroundBottom)))) {
-        Canvas(Modifier.fillMaxSize()) { drawPattern(p.pattern, p.primary.copy(alpha = 0.08f)) }
+        Canvas(Modifier.fillMaxSize()) {
+            // Soft coloured light behind the geometry.
+            listOf(Offset(size.width, 0f) to p.secondary, Offset(0f, size.height * 0.62f) to p.primary).forEach { (at, c) ->
+                drawCircle(
+                    Brush.radialGradient(listOf(c.copy(alpha = 0.35f), Color.Transparent), at, size.width * 0.9f),
+                    size.width * 0.9f, at,
+                )
+            }
+            drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
+        }
         content()
     }
 }
@@ -183,10 +192,11 @@ fun GlowCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(p.glow.dp, p.shape, ambientColor = p.primary, spotColor = p.primary)
+            .shadow((p.glow + 4).dp, p.shape, ambientColor = p.primary, spotColor = p.primary)
             .clip(p.shape)
             .background(p.surface.compositeOnTop(p.backgroundTop))
-            .border(1.dp, Brush.linearGradient(listOf(p.secondary, p.primary.copy(alpha = 0.25f))), p.shape)
+            .background(Brush.linearGradient(listOf(p.secondary.copy(alpha = 0.12f), Color.Transparent, p.primary.copy(alpha = 0.07f))))
+            .border(1.5.dp, Brush.linearGradient(listOf(p.secondary, p.primary.copy(alpha = 0.2f), p.secondary.copy(alpha = 0.8f))), p.shape)
             .padding(18.dp),
         content = content,
     )

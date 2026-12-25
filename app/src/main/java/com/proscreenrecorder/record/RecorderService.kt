@@ -11,17 +11,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.proscreenrecorder.data.Library
-import java.io.File
 import kotlin.concurrent.thread
 
 /** UI-visible recording state. */
@@ -46,7 +48,50 @@ object RecorderState {
 class RecorderService : Service() {
     private var recorder: ScreenRecorder? = null
     private var projection: MediaProjection? = null
-    private var file: File? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var follow = false
+    private var pending: Size? = null
+    private val applyResize = Runnable {
+        val size = pending ?: return@Runnable
+        val r = recorder ?: return@Runnable
+        thread(name = "resize") {
+            runCatching { r.resize(size.width, size.height) }.onFailure {
+                main.post {
+                    RecorderState.message = "Stopped: could not follow the new screen size (${it.message})"
+                    finish()
+                }
+            }
+        }
+    }
+    // Android 13 and older have no captured-size callback, so watch the display.
+    private val rotation = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) contentResized(screenSize())
+        }
+    }
+
+    private fun screenSize(): Size {
+        val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val point = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(point)
+        return Size(point.x, point.y)
+    }
+
+    private fun contentResized(size: Size) {
+        if (!follow) return
+        pending = size
+        main.removeCallbacks(applyResize)
+        main.postDelayed(applyResize, 600)
+    }
+
+    private fun stopWatching() {
+        follow = false
+        main.removeCallbacks(applyResize)
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(rotation)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -86,13 +131,25 @@ class RecorderService : Service() {
             // Required before createVirtualDisplay on Android 14+.
             p.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() = finish()
-            }, Handler(Looper.getMainLooper()))
+                override fun onCapturedContentResize(width: Int, height: Int) = contentResized(Size(width, height))
+            }, main)
 
-            val target = Library(this).newFile()
-            file = target
-            val r = ScreenRecorder(this, p, config, target)
+            val library = Library(this)
+            val r = ScreenRecorder(this, p, config) { library.newFile() }
             recorder = r
-            val adjusted = r.start()
+            val screen = screenSize()
+            val long = maxOf(screen.width, screen.height)
+            val short = minOf(screen.width, screen.height)
+            val start = when (config.orientation) {
+                Orientation.AUTO -> screen
+                Orientation.LANDSCAPE -> Size(long, short)
+                Orientation.PORTRAIT -> Size(short, long)
+            }
+            val adjusted = r.start(start.width, start.height)
+            follow = config.orientation == Orientation.AUTO
+            if (follow && android.os.Build.VERSION.SDK_INT < 34) {
+                getSystemService(DisplayManager::class.java).registerDisplayListener(rotation, main)
+            }
             RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
             RecorderState.begin()
             notifyState()
@@ -100,7 +157,7 @@ class RecorderService : Service() {
             RecorderState.message = "Could not start recording: ${e.message}"
             recorder?.let { runCatching { it.stop() } }
             recorder = null
-            file?.delete()
+            stopWatching()
             projection?.stop()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
@@ -108,21 +165,26 @@ class RecorderService : Service() {
 
     private fun finish() {
         val r = recorder ?: return
-        val target = file ?: return
         recorder = null
+        stopWatching()
         RecorderState.recording = false
         RecorderState.saving = true
         thread(name = "save") {
-            val ok = runCatching { r.stop() }.getOrDefault(false)
+            val files = runCatching { r.stop() }.getOrDefault(emptyList())
             projection?.stop()
-            val result = if (!ok) {
-                target.delete()
+            var result = if (files.isEmpty()) {
                 "Recording failed: no video was saved"
             } else {
-                runCatching { Library(this).exportToGallery(target) }
-                    .fold({ "Saved to app library and Gallery" }, { "Saved in app. Gallery export failed: ${it.message}" })
+                runCatching { files.forEach { Library(this).exportToGallery(it) } }.fold(
+                    { "Saved to app library and Gallery" },
+                    { "Saved in app. Gallery export failed: ${it.message}" },
+                )
             }
-            Handler(Looper.getMainLooper()).post {
+            if (files.size > 1) result += "\n${files.size} files: the screen size changed while recording"
+            if (files.isNotEmpty() && r.systemSilent) {
+                result += "\nNo app sound was captured. The app may block audio capture, or nothing was playing."
+            }
+            main.post {
                 RecorderState.saving = false
                 RecorderState.message = result
                 stopForeground(STOP_FOREGROUND_REMOVE)

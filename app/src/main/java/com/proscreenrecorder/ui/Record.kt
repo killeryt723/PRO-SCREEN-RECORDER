@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.proscreenrecorder.R
 import com.proscreenrecorder.record.AudioMode
+import com.proscreenrecorder.record.Orientation
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderState
 import kotlinx.coroutines.delay
@@ -76,7 +80,6 @@ fun RecordScreen(
             delay(500)
         } while (RecorderState.recording && !RecorderState.paused)
     }
-    val singleAppSupported = Build.VERSION.SDK_INT >= 34
     Screen("Record") {
         GlowCard {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -106,37 +109,80 @@ fun RecordScreen(
         RecorderState.message?.let { GlowCard { Text(it) } }
         if (!RecorderState.recording) {
             GlowCard {
-                Text("Capture", fontWeight = FontWeight.Bold)
-                val single = config.singleApp && singleAppSupported
-                Option(!single, true, R.drawable.ic_phone, "Full screen", "Everything shown on your phone") {
-                    onConfig(config.copy(singleApp = false))
-                }
-                Option(
-                    single, singleAppSupported, R.drawable.ic_tools, "Single app",
-                    if (singleAppSupported) "In Android's prompt, choose \"A single app\", then pick the app"
-                    else "Needs Android 14 or newer",
-                ) { onConfig(config.copy(singleApp = true)) }
+                Text("Capture mode", fontWeight = FontWeight.Bold)
+                CaptureOptions(config, onConfig)
             }
             GlowCard {
-                Text("Microphone & audio", fontWeight = FontWeight.Bold)
-                AudioMode.entries.forEach { mode ->
-                    val (icon, detail) = when (mode) {
-                        AudioMode.BOTH -> R.drawable.ic_mic to "App sound mixed with your voice"
-                        AudioMode.SYSTEM -> R.drawable.ic_speaker to "Sound from apps that allow capture"
-                        AudioMode.MIC -> R.drawable.ic_mic to "Your voice and surroundings"
-                        AudioMode.NONE -> R.drawable.ic_mute to "Video without sound"
-                    }
-                    Option(config.audio == mode, true, icon, mode.label, detail) { onConfig(config.copy(audio = mode)) }
-                }
-                if (config.audio.usesSystem) {
-                    Text("System volume ${(config.systemGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
-                    Slider(config.systemGain, { onConfig(config.copy(systemGain = it)) }, valueRange = 0f..2f)
-                }
-                if (config.audio.usesMic) {
-                    Text("Mic volume ${(config.micGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
-                    Slider(config.micGain, { onConfig(config.copy(micGain = it)) }, valueRange = 0f..2f)
-                }
+                Text("Audio source", fontWeight = FontWeight.Bold)
+                AudioOptions(config, onConfig)
             }
+            GlowCard {
+                Text("Quality", fontWeight = FontWeight.Bold)
+                QualityOptions(config, onConfig)
+            }
+        }
+    }
+}
+
+@Composable
+fun CaptureOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
+    val singleAppSupported = Build.VERSION.SDK_INT >= 34
+    val single = config.singleApp && singleAppSupported
+    Option(!single, true, R.drawable.ic_phone, "Full screen", "Everything shown on your phone") {
+        onConfig(config.copy(singleApp = false))
+    }
+    Option(
+        single, singleAppSupported, R.drawable.ic_tools, "Single app",
+        if (singleAppSupported) "In Android's prompt, choose \"A single app\", then pick the app"
+        else "Needs Android 14 or newer. This phone can record the full screen.",
+    ) { onConfig(config.copy(singleApp = true)) }
+    Text("Video orientation", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
+    Chips(Orientation.entries, config.orientation, { it.label }) { onConfig(config.copy(orientation = it)) }
+    Text(
+        if (config.orientation == Orientation.AUTO) "Each rotation or app size change starts a new file."
+        else "One file. For landscape games choose Landscape; other shapes get black bars.",
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+fun AudioOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
+    AudioMode.entries.forEach { mode ->
+        val (icon, detail) = when (mode) {
+            AudioMode.BOTH -> R.drawable.ic_mic to "App sound mixed with your voice"
+            AudioMode.SYSTEM -> R.drawable.ic_speaker to "Only apps that allow capture; your voice is not recorded"
+            AudioMode.MIC -> R.drawable.ic_mic to "Your voice and surroundings"
+            AudioMode.NONE -> R.drawable.ic_mute to "Video without sound"
+        }
+        Option(config.audio == mode, true, icon, mode.label, detail) { onConfig(config.copy(audio = mode)) }
+    }
+    if (config.audio.usesSystem) {
+        Text("System volume ${(config.systemGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
+        Slider(config.systemGain, { onConfig(config.copy(systemGain = it)) }, valueRange = 0f..2f)
+    }
+    if (config.audio.usesMic) {
+        Text("Mic volume ${(config.micGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
+        Slider(config.micGain, { onConfig(config.copy(micGain = it)) }, valueRange = 0f..2f)
+    }
+}
+
+@Composable
+fun QualityOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
+    Text("Resolution", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Chips(listOf(720, 1080, 1440), config.shortSide, { "${it}p" }) { onConfig(config.copy(shortSide = it)) }
+    Text("Frame rate", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Chips(listOf(30, 60), config.fps, { "$it FPS" }) { onConfig(config.copy(fps = it)) }
+    Text("Bitrate", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Chips(listOf(4, 8, 16, 24), config.mbps, { "$it Mbps" }) { onConfig(config.copy(mbps = it)) }
+}
+
+/** Wraps onto new lines, so long labels are never squeezed. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
         }
     }
 }

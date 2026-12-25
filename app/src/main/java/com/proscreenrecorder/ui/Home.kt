@@ -3,6 +3,10 @@ package com.proscreenrecorder.ui
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -215,30 +219,39 @@ fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
         "Home" to R.drawable.ic_home, "Videos" to R.drawable.ic_videos, "Record" to R.drawable.ic_record,
         "Tools" to R.drawable.ic_tools, "Settings" to R.drawable.ic_settings,
     )
+    val shape = RoundedCornerShape(28.dp)
     Row(
         Modifier.fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), clip = false)
-            .background(p.surface.compositeOver(p.backgroundTop), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .navigationBarsPadding()
-            .height(72.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
+            .shadow(16.dp, shape, clip = false, ambientColor = p.primary, spotColor = p.primary)
+            .background(p.surface.compositeOver(p.backgroundTop), shape)
+            .border(1.dp, Brush.linearGradient(listOf(p.secondary, p.primary.copy(alpha = 0.2f), p.secondary)), shape)
+            .height(68.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { i, (name, icon) ->
-            val color = if (selected == i) p.primary else p.muted
+            val active = selected == i
+            val color by animateColorAsState(if (active) p.primary else p.muted, label = "tint")
+            val pill by animateColorAsState(if (active) p.secondary.copy(alpha = 0.28f) else Color.Transparent, label = "pill")
+            val scale by animateFloatAsState(if (active) 1.08f else 1f, label = "scale")
             Column(
                 Modifier.weight(1f).clickable(role = Role.Tab) { onSelect(i) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (i == 2) {
                     Box(
-                        Modifier.offset(y = (-10).dp).size(58.dp)
-                            .shadow(12.dp, CircleShape, spotColor = p.primary)
-                            .background(Brush.linearGradient(listOf(p.primary, lerp(p.primary, Purple, 0.6f))), CircleShape),
+                        Modifier.offset(y = (-6).dp).scale(scale).size(56.dp)
+                            .shadow(14.dp, CircleShape, ambientColor = p.secondary, spotColor = p.primary)
+                            .background(Brush.linearGradient(listOf(p.primary, lerp(p.primary, Purple, 0.6f))), CircleShape)
+                            .border(2.dp, p.secondary, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(painterResource(icon), "Record", Modifier.size(32.dp), tint = Color.White) }
+                    ) { Icon(painterResource(icon), "Record", Modifier.size(30.dp), tint = Color.White) }
                 } else {
-                    Icon(painterResource(icon), null, tint = color)
-                    Text(name, fontSize = 11.sp, color = color, fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.clip(CircleShape).background(pill).padding(horizontal = 14.dp, vertical = 3.dp)) {
+                        Icon(painterResource(icon), null, Modifier.scale(scale), tint = color)
+                    }
+                    Text(name, fontSize = 11.sp, color = color, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium)
                 }
             }
         }

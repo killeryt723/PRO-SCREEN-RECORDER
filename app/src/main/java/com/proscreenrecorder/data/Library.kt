@@ -27,7 +27,9 @@ class Library(private val context: Context) {
 
     fun newFile(): File {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        return File(dir, "PSR_$stamp.mp4")
+        return generateSequence(1) { it + 1 }
+            .map { File(dir, if (it == 1) "PSR_$stamp.mp4" else "PSR_${stamp}_$it.mp4") }
+            .first { !it.exists() }
     }
 
     fun freeBytes(): Long = dir.usableSpace

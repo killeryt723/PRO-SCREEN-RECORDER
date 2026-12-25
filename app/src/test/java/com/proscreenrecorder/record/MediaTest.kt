@@ -31,6 +31,12 @@ class MediaTest {
     }
 
     @Test
+    fun videoSizeKeepsAspectAndOrientation() {
+        assertEquals(Size(1080, 2400), VideoSize.scale(Size(1080, 2400), 1080, 2, 2))
+        assertEquals(Size(1600, 720), VideoSize.scale(Size(2400, 1080), 720, 2, 2))
+    }
+
+    @Test
     fun mixAppliesGainAndClips() {
         val out = ShortArray(3)
         Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)

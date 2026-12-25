@@ -9,6 +9,12 @@ enum class AudioMode(val label: String, val usesSystem: Boolean, val usesMic: Bo
     NONE("No audio", false, false),
 }
 
+enum class Orientation(val label: String) {
+    AUTO("Auto (follow rotation)"),
+    LANDSCAPE("Landscape"),
+    PORTRAIT("Portrait"),
+}
+
 data class RecordConfig(
     val shortSide: Int = 1080,
     val fps: Int = 30,
@@ -17,6 +23,7 @@ data class RecordConfig(
     val micGain: Float = 1f,
     val systemGain: Float = 1f,
     val singleApp: Boolean = false,
+    val orientation: Orientation = Orientation.AUTO,
 ) {
     fun save(context: Context) {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
@@ -24,6 +31,7 @@ data class RecordConfig(
             .putString("audio", audio.name)
             .putFloat("micGain", micGain).putFloat("systemGain", systemGain)
             .putBoolean("singleApp", singleApp)
+            .putString("orientation", orientation.name)
             .apply()
     }
 
@@ -39,6 +47,7 @@ data class RecordConfig(
                 p.getFloat("micGain", d.micGain),
                 p.getFloat("systemGain", d.systemGain),
                 p.getBoolean("singleApp", d.singleApp),
+                Orientation.entries.firstOrNull { it.name == p.getString("orientation", null) } ?: d.orientation,
             )
         }
     }

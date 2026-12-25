@@ -30,6 +30,10 @@ class AudioPipeline(
     private val sources = mutableListOf<Pair<AudioRecord, Float>>()
     private val codec: MediaCodec
     @Volatile private var running = true
+    /** Set once app playback delivers anything other than digital silence. */
+    @Volatile var systemHeard = false
+        private set
+    private val hasSystem = mode.usesSystem
     private var worker: Thread? = null
     private var track = -1
 
@@ -94,6 +98,8 @@ class AudioPipeline(
         while (running) {
             val n = sources[0].first.read(first, 0, size)
             if (n <= 0) break
+            // The first source is app playback whenever the mode includes it.
+            if (hasSystem && !systemHeard) systemHeard = (0 until n).any { first[it] != 0.toShort() }
             if (sources.size > 1) {
                 second.fill(0)
                 sources[1].first.read(second, 0, n)

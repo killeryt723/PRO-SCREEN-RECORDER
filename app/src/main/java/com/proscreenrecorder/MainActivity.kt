@@ -1,6 +1,11 @@
 package com.proscreenrecorder
 
 import android.Manifest
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import kotlin.math.PI
+import kotlin.math.sin
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -43,7 +48,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("tone", false)) playTestTone()
         setContent { App() }
+    }
+
+    /** Debug builds only: a known sound for the CI emulator to check audio capture against. */
+    private fun playTestTone() {
+        val samples = ShortArray(48_000) { (sin(2 * PI * 440 * it / 48_000) * 12_000).toInt().toShort() }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .setAudioFormat(
+                AudioFormat.Builder().setSampleRate(48_000).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(samples.size * 2)
+            .build()
+        track.write(samples, 0, samples.size)
+        track.setLoopPoints(0, samples.size, -1)
+        track.play()
     }
 
     @Composable
@@ -131,6 +154,7 @@ class MainActivity : ComponentActivity() {
                                 config, preset,
                                 onConfig = ::update,
                                 onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
+                                onDevice = { tab = 3 },
                             )
                         }
                     }

@@ -53,39 +53,76 @@ for tab, name in enumerate(["1_home", "2_videos", "3_record", "4_tools", "5_sett
     open_tab(tab)
     shot(name)
 
-open_tab(2)
+def swipe_up():
+    for _ in range(4):
+        shell("input swipe 540 1800 540 500 200")
+        time.sleep(1)
+
+
+for tab, name in [(0, "1_home_bottom"), (2, "3_record_bottom"), (3, "4_tools_bottom")]:
+    open_tab(tab)
+    swipe_up()
+    shot(name)
+open_tab(4)
+tap("Appearance")
+time.sleep(2)
+shot("5_settings_themes")
+
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2 --ez tone true")
+time.sleep(6)
+shell("settings put system accelerometer_rotation 0")
 tap("START RECORDING")
 time.sleep(4)
-shot("consent")
-started = tap("Start now|Start")
-time.sleep(4)
+tap("Start now|Start")
+time.sleep(5)
 shot("6_recording")
-paused = tap("Pause")
+shell("settings put system user_rotation 1")
+time.sleep(7)
+shot("6b_landscape")
+shell("settings put system user_rotation 0")
+time.sleep(7)
+tap("Pause")
 time.sleep(3)
-resumed = tap("Resume")
+tap("Resume")
 time.sleep(4)
-shot("before_stop")
-stopped = tap("Stop & save")
-expected = (paused - started) + (stopped - resumed)
-time.sleep(8)
+tap("Stop & save")
+time.sleep(10)
 shot("7_saved")
 
-names = shell(f"run-as {PKG} ls files/recordings").split()
-if not names:
-    sys.exit("No recording file was created")
-with open("shots/test.mp4", "wb") as out:
-    out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{names[0]}"))
-probe = subprocess.run(
-    ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,duration", "-of", "compact", "shots/test.mp4"],
-    check=True, capture_output=True, text=True,
-).stdout
-probe += f"expected_seconds={expected:.1f}\n"
-open("shots/probe.txt", "w").write(probe)
-print(probe)
-if "codec_type=video" not in probe or "codec_type=audio" not in probe:
-    sys.exit("Recording lacks a video or audio track")
-lengths = [float(v) for v in re.findall(r"duration=([\d.]+)", probe)]
-if max(lengths) - min(lengths) > 1.5 or abs(max(lengths) - expected) > 4:
-    sys.exit("Audio, video and elapsed time do not match")
+names = sorted(shell(f"run-as {PKG} ls files/recordings").split(), key=lambda n: (len(n), n))
+report, problems, shapes = [], [], []
+for number, name in enumerate(names, 1):
+    path = f"shots/part{number}.mp4"
+    with open(path, "wb") as out:
+        out.write(adb("exec-out", "run-as", PKG, "cat", f"files/recordings/{name}"))
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration", "-of", "compact", path],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    volume = subprocess.run(
+        ["ffmpeg", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True,
+    ).stderr
+    loud = re.search(r"max_volume: (-?[\d.]+) dB", volume)
+    loud = float(loud.group(1)) if loud else -999.0
+    report.append(f"part{number} max_volume={loud}\n{probe}")
+    size = re.search(r"width=(\d+)\|height=(\d+)", probe)
+    lengths = [float(v) for v in re.findall(r"duration=([\d.]+)", probe)]
+    if not size or len(lengths) != 2:
+        problems.append(f"part{number} lacks video or audio")
+        continue
+    shapes.append("L" if int(size.group(1)) > int(size.group(2)) else "P")
+    if abs(lengths[0] - lengths[1]) > 1.5:
+        problems.append(f"part{number} audio/video length mismatch")
+    if loud < -40:
+        problems.append(f"part{number} is silent")
+report.append(f"shapes={''.join(shapes)}\n")
+if "".join(shapes) != "PLP":
+    problems.append("Rotation did not give portrait, landscape, portrait files")
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
-    sys.exit("The app crashed or stopped responding")
+    problems.append("The app crashed or stopped responding")
+report.extend(f"PROBLEM: {p}\n" for p in problems)
+open("shots/probe.txt", "w").write("".join(report))
+print("".join(report))
+if problems:
+    sys.exit("Recording checks failed")

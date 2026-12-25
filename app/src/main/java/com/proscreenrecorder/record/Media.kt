@@ -36,6 +36,20 @@ class PauseClock {
     }
 }
 
+data class Size(val width: Int, val height: Int)
+
+object VideoSize {
+    /** Scales [input] so its short side is [shortSide], keeping the aspect ratio. */
+    fun scale(input: Size, shortSide: Int, widthAlign: Int, heightAlign: Int): Size {
+        val scale = shortSide.toDouble() / minOf(input.width, input.height)
+        fun align(v: Int, a: Int): Int {
+            val step = maxOf(2, a)
+            return maxOf(step, Math.round(v * scale / step).toInt() * step)
+        }
+        return Size(align(input.width, widthAlign), align(input.height, heightAlign))
+    }
+}
+
 object Pcm {
     /** Adds two 16-bit buffers with per-source gain and clipping. */
     fun mix(a: ShortArray, gainA: Float, b: ShortArray, gainB: Float, out: ShortArray, count: Int) {

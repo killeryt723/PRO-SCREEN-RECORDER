@@ -6,6 +6,11 @@ import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.GLES20
+import android.os.PowerManager
+import java.io.File
 import android.os.Build
 import android.view.Display
 import java.util.Locale
@@ -44,6 +49,69 @@ data class DeviceInfo(
                 os = "Android ${Build.VERSION.RELEASE}",
             )
         }
+
+        /** Available and total memory in bytes. */
+        fun memory(context: Context): Pair<Long, Long> {
+            val info = ActivityManager.MemoryInfo()
+            context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+            return info.availMem to info.totalMem
+        }
+
+        fun details(context: Context): List<Pair<String, String>> {
+            val cores = Runtime.getRuntime().availableProcessors()
+            val maxKhz = (0 until cores).mapNotNull { core ->
+                runCatching {
+                    File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
+                }.getOrNull()
+            }.maxOrNull()
+            val thermal = when (context.getSystemService(PowerManager::class.java).currentThermalStatus) {
+                PowerManager.THERMAL_STATUS_NONE -> "Normal"
+                PowerManager.THERMAL_STATUS_LIGHT -> "Slightly warm"
+                PowerManager.THERMAL_STATUS_MODERATE -> "Warm"
+                else -> "Hot: performance may drop"
+            }
+            val hardware = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                .filter { it.isEncoder && it.isHardwareAccelerated }
+                .flatMap { it.supportedTypes.toList() }
+                .filter { it.startsWith("video/") }
+                .map { it.removePrefix("video/").uppercase() }
+                .distinct()
+            return listOf(
+                "CPU cores" to cores.toString(),
+                "Max clock" to (maxKhz?.let { String.format(Locale.US, "%.2f GHz", it / 1_000_000.0) } ?: "Not reported"),
+                "Architecture" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown"),
+                "GPU" to (gpuName() ?: "Not reported"),
+                "Thermal" to thermal,
+                "Hardware encoders" to hardware.joinToString().ifEmpty { "None reported" },
+            )
+        }
+
+        /** Reads the renderer name through a tiny off-screen GL context. */
+        private fun gpuName(): String? = runCatching {
+            val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val version = IntArray(2)
+            EGL14.eglInitialize(display, version, 0, version, 1)
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val count = IntArray(1)
+            val wanted = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE,
+            )
+            EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, count, 0)
+            val gl = EGL14.eglCreateContext(
+                display, configs[0], EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0,
+            )
+            val surface = EGL14.eglCreatePbufferSurface(
+                display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0,
+            )
+            EGL14.eglMakeCurrent(display, surface, surface, gl)
+            val name = GLES20.glGetString(GLES20.GL_RENDERER)
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(display, surface)
+            EGL14.eglDestroyContext(display, gl)
+            name
+        }.getOrNull()
 
         /** Which common recording sizes a hardware or software encoder accepts. */
         fun encoderSupport(mime: String = MediaFormat.MIMETYPE_VIDEO_AVC): List<Pair<String, Boolean>> {
