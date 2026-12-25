@@ -63,21 +63,23 @@ class AudioPipeline(
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                 .build()
-            sources += AudioRecord.Builder()
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(bufferBytes)
-                .setAudioPlaybackCaptureConfig(capture)
-                .build() to systemGain
+            sources += openWithRetry("app sound") {
+                AudioRecord.Builder()
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .setAudioPlaybackCaptureConfig(capture)
+                    .build()
+            } to systemGain
         }
         if (mode.usesMic) {
-            sources += AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.MIC)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(bufferBytes)
-                .build() to micGain
+            sources += openWithRetry("microphone") {
+                AudioRecord.Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.MIC)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .build()
+            } to micGain
         }
-        val failed = sources.indexOfFirst { it.first.state != AudioRecord.STATE_INITIALIZED }
-        check(failed < 0) { "Audio input unavailable (${if (mode.usesSystem && failed == 0) "app sound" else "microphone"})" }
 
         val out = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, CHANNELS).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -86,6 +88,19 @@ class AudioPipeline(
         }
         codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         codec.configure(out, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+    }
+
+    /** Android sometimes refuses a new audio input for a moment, so try a few times. */
+    private fun openWithRetry(name: String, open: () -> AudioRecord): AudioRecord {
+        repeat(5) { attempt ->
+            val record = runCatching(open).getOrNull()
+            if (record?.state == AudioRecord.STATE_INITIALIZED) return record
+            record?.release()
+            Log.w("PSR", "audio open failed for $name, attempt ${attempt + 1}")
+            Thread.sleep(250)
+        }
+        sources.forEach { it.first.release() }
+        error("Audio input unavailable ($name)")
     }
 
     fun start() {

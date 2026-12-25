@@ -178,7 +178,7 @@ def session(name, steps, start_rotation):
     probe = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration",
                  "-of", "compact", path]).stdout.decode()
     first_video = packet_times(path, "v")[:1]
-    report.append(f"{name}: first video frame at {first_video} {re.findall(r'no video yet.*|audio read:.*|audio lag.*', shell('logcat -d -s PSR'))}\n")
+    report.append(f"{name}: first video frame at {first_video} {re.findall(r'no video yet.*|audio read:.*|audio lag.*|audio open failed.*', shell('logcat -d -s PSR'))}\n")
     if not first_video or first_video[0] > 1.0:
         problems.append(f"{name}: video starts late")
     size = re.search(r"width=(\d+)\|height=(\d+)", probe)
