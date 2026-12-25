@@ -39,6 +39,7 @@ def tap(pattern, tries=10):
                 return time.time()
         time.sleep(2)
     shot("failure")
+    open("shots/logcat.txt", "w").write(shell("logcat -d | grep -iE 'audio|proscreen|projection|AndroidRuntime' | tail -250"))
     sys.exit(f"Not found on screen: {pattern}")
 
 
