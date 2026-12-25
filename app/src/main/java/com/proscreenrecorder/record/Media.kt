@@ -37,34 +37,55 @@ class PauseClock {
 }
 
 /**
- * Gives audio chunks their timestamps. They follow the sample count, which is smooth, and are
- * steered towards the capture time so they cannot drift. A hole in the capture becomes silence.
+ * Gives audio chunks their timestamps from the moment each one arrived.
+ *
+ * A chunk can arrive late (the phone was busy) but never early, so the smallest delay seen over
+ * the following second is the true one. A passing stall therefore changes nothing, while a delay
+ * that stays means sound was really lost and becomes silence at exactly that place.
  */
-class AudioTimeline(private val rate: Int) {
-    class Slot(val silence: Long, val silencePtsUs: Long, val ptsUs: Long)
+class AudioTimeline<T>(private val rate: Int, private val windowUs: Long = 1_000_000) {
+    class Slot<T>(val data: T, val frames: Int, val silence: Long, val silencePtsUs: Long, val ptsUs: Long)
 
-    private var anchorUs = 0L
+    private class Chunk<T>(val data: T, val frames: Int, val arrivedUs: Long, val offsetUs: Long)
+
+    private val queue = ArrayDeque<Chunk<T>>()
+    private var read = 0L // real frames received
+    private var nextUs = 0L
     private var started = false
-    private var written = 0L // frames emitted, including silence
 
-    fun place(capturedUs: Long, frames: Int): Slot {
-        var byCount = written * 1_000_000 / rate
+    /** Adds a chunk whose first frame appears to be from [startUs]; returns those now settled. */
+    fun add(data: T, frames: Int, startUs: Long): List<Slot<T>> {
+        queue.addLast(Chunk(data, frames, startUs, startUs - read * 1_000_000 / rate))
+        read += frames
+        val ready = mutableListOf<Slot<T>>()
+        while (queue.isNotEmpty() && startUs - queue.first().arrivedUs >= windowUs) ready += take()
+        return ready
+    }
+
+    fun flush(): List<Slot<T>> = List(queue.size) { take() }
+
+    private var emitted = 0L
+
+    private fun take(): Slot<T> {
+        val offset = queue.minOf { it.offsetUs }
+        val chunk = queue.removeFirst()
+        val target = offset + emitted * 1_000_000 / rate
+        emitted += chunk.frames
         if (!started) {
-            anchorUs = capturedUs - byCount
+            nextUs = target
             started = true
         }
-        val error = capturedUs - (anchorUs + byCount)
+        val error = target - nextUs
+        val silencePts = nextUs
         var silence = 0L
-        val silencePts = anchorUs + byCount
-        if (error > 200_000) {
+        val pts = if (error > 100_000) {
             silence = error * rate / 1_000_000
-            written += silence
-            byCount = written * 1_000_000 / rate
+            target
         } else {
-            anchorUs += if (error < -200_000) error else error / 100
+            nextUs + error / 100 // follow slow clock drift only
         }
-        written += frames
-        return Slot(silence, silencePts, anchorUs + byCount)
+        nextUs = pts + chunk.frames * 1_000_000L / rate
+        return Slot(chunk.data, chunk.frames, silence, silencePts, pts)
     }
 }
 

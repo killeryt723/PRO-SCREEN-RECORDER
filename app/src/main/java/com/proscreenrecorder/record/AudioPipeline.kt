@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
-import android.media.AudioTimestamp
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -96,10 +95,29 @@ class AudioPipeline(
         val second = ShortArray(size)
         val mixed = ShortArray(size)
         val info = MediaCodec.BufferInfo()
-        val stamp = AudioTimestamp()
-        var framesRead = 0L
-        val timeline = AudioTimeline(RATE)
+        val timeline = AudioTimeline<ShortArray>(RATE)
         var lastPtsUs = 0L
+
+        fun encode(slot: AudioTimeline.Slot<ShortArray>) {
+            if (slot.silence > 0) {
+                // Sound was lost. Fill the hole with silence so players stay in sync.
+                Log.w("PSR", "audio lost ${slot.silence * 1000 / RATE} ms")
+                var done = 0L
+                while (done < slot.silence) {
+                    val count = minOf(slot.silence - done, FRAMES.toLong()).toInt()
+                    clock.adjust(slot.silencePtsUs + done * 1_000_000 / RATE)?.let {
+                        feed(silence, count * CHANNELS, it, 0)
+                        drain(info, false)
+                    }
+                    done += count
+                }
+            }
+            clock.adjust(slot.ptsUs)?.let {
+                lastPtsUs = it
+                feed(slot.data, slot.frames * CHANNELS, it, 0)
+            }
+            drain(info, false)
+        }
 
         while (running) {
             val n = sources[0].first.read(first, 0, size)
@@ -114,38 +132,11 @@ class AudioPipeline(
                 Pcm.mix(first, sources[0].second, first, 0f, mixed, n)
             }
 
-            // When the first frame of this chunk was captured, on the same monotonic clock as the video.
-            // framesRead counts only real input: padded silence must not feed back into the estimate.
             val frames = n / CHANNELS
-            val estimate = if (
-                sources[0].first.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
-            ) {
-                stamp.nanoTime / 1000 - (stamp.framePosition - framesRead) * 1_000_000 / RATE
-            } else {
-                System.nanoTime() / 1000 - frames * 1_000_000L / RATE
-            }
-            framesRead += frames
-
-            val slot = timeline.place(estimate, frames)
-            if (slot.silence > 0) {
-                // Sound was lost. Fill the hole with silence so players stay in sync.
-                Log.w("PSR", "audio lost ${slot.silence * 1000 / RATE} ms")
-                var done = 0L
-                while (done < slot.silence && running) {
-                    val count = minOf(slot.silence - done, FRAMES.toLong()).toInt()
-                    clock.adjust(slot.silencePtsUs + done * 1_000_000 / RATE)?.let {
-                        feed(silence, count * CHANNELS, it, 0)
-                        drain(info, false)
-                    }
-                    done += count
-                }
-            }
-            clock.adjust(slot.ptsUs)?.let {
-                lastPtsUs = it
-                feed(mixed, n, it, 0)
-            }
-            drain(info, false)
+            val startUs = System.nanoTime() / 1000 - frames * 1_000_000L / RATE
+            timeline.add(mixed.copyOf(n), frames, startUs).forEach(::encode)
         }
+        timeline.flush().forEach(::encode)
         feed(mixed, 0, clock.adjust(System.nanoTime() / 1000) ?: lastPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         drain(info, true)
     }

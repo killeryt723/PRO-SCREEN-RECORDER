@@ -45,21 +45,28 @@ class MediaTest {
         }
     }
 
+    /** Feeds 200 chunks of 20 ms, each arriving [delayUs] after it should have. */
+    private fun timeline(delayUs: (Int) -> Long): List<AudioTimeline.Slot<Int>> {
+        val timeline = AudioTimeline<Int>(1_000) // one frame per millisecond
+        return (0 until 200).flatMap { timeline.add(it, 20, it * 20_000L + delayUs(it)) } + timeline.flush()
+    }
+
     @Test
-    fun aHoleInAudioIsPaddedOnce() {
-        val timeline = AudioTimeline(1_000) // one frame per millisecond
-        var captured = 0L
-        var silence = 0L
-        var next = 0L
-        for (i in 0 until 100) {
-            if (i == 50) captured += 500_000 // half a second lost
-            val slot = timeline.place(captured, 20)
-            assertEquals(next, if (slot.silence > 0) slot.silencePtsUs else slot.ptsUs)
-            silence += slot.silence
-            next = slot.ptsUs + 20_000
-            captured += 20_000
-        }
-        assertEquals(500L, silence)
+    fun aPassingStallAddsNoSilence() {
+        // Chunks 60..89 pile up and are then read together.
+        val slots = timeline { if (it in 60 until 90) (90 - it) * 20_000L else 0 }
+        assertEquals((0 until 200).toList(), slots.map { it.data })
+        assertEquals(0L, slots.sumOf { it.silence })
+        assertEquals(List(200) { it * 20_000L }, slots.map { it.ptsUs })
+    }
+
+    @Test
+    fun lostAudioBecomesSilenceWhereItWasLost() {
+        val slots = timeline { if (it >= 100) 500_000 else 0 }
+        assertEquals(listOf(100), slots.filter { it.silence > 0 }.map { it.data })
+        assertEquals(500L, slots[100].silence)
+        assertEquals(2_000_000L, slots[100].silencePtsUs)
+        assertEquals(2_500_000L, slots[100].ptsUs)
     }
 
     @Test
