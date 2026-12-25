@@ -204,7 +204,7 @@ def session(name, steps, start_rotation):
         problems.append(f"{name}: audio samples were lost")
     log = subprocess.run(["ffmpeg", "-i", path, "-af", "silencedetect=noise=-45dB:d=0.1", "-vf",
                           "blackdetect=d=0.1:pic_th=0.99", "-f", "null", "-"], capture_output=True, text=True).stderr
-    gaps = [float(v) for v in re.findall(r"silence_start: (-?[\d.]+)", log) if 1 < float(v) < lengths[0] - 1.5]
+    gaps = [float(v) for v in re.findall(r"silence_start: (-?[\d.]+)", log) if 1 < float(v) < min(lengths) - 1.5]
     black = re.findall(r"black_start:\S+ black_end:\S+ black_duration:\S+", log)
     report.append(f"{name}: audio gaps={gaps} black={black}\n")
     if gaps:

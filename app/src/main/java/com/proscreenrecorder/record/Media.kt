@@ -36,6 +36,38 @@ class PauseClock {
     }
 }
 
+/**
+ * Gives audio chunks their timestamps. They follow the sample count, which is smooth, and are
+ * steered towards the capture time so they cannot drift. A hole in the capture becomes silence.
+ */
+class AudioTimeline(private val rate: Int) {
+    class Slot(val silence: Long, val silencePtsUs: Long, val ptsUs: Long)
+
+    private var anchorUs = 0L
+    private var started = false
+    private var written = 0L // frames emitted, including silence
+
+    fun place(capturedUs: Long, frames: Int): Slot {
+        var byCount = written * 1_000_000 / rate
+        if (!started) {
+            anchorUs = capturedUs - byCount
+            started = true
+        }
+        val error = capturedUs - (anchorUs + byCount)
+        var silence = 0L
+        val silencePts = anchorUs + byCount
+        if (error > 200_000) {
+            silence = error * rate / 1_000_000
+            written += silence
+            byCount = written * 1_000_000 / rate
+        } else {
+            anchorUs += if (error < -200_000) error else error / 100
+        }
+        written += frames
+        return Slot(silence, silencePts, anchorUs + byCount)
+    }
+}
+
 data class Size(val width: Int, val height: Int)
 
 object VideoSize {

@@ -46,6 +46,23 @@ class MediaTest {
     }
 
     @Test
+    fun aHoleInAudioIsPaddedOnce() {
+        val timeline = AudioTimeline(1_000) // one frame per millisecond
+        var captured = 0L
+        var silence = 0L
+        var next = 0L
+        for (i in 0 until 100) {
+            if (i == 50) captured += 500_000 // half a second lost
+            val slot = timeline.place(captured, 20)
+            assertEquals(next, if (slot.silence > 0) slot.silencePtsUs else slot.ptsUs)
+            silence += slot.silence
+            next = slot.ptsUs + 20_000
+            captured += 20_000
+        }
+        assertEquals(500L, silence)
+    }
+
+    @Test
     fun mixAppliesGainAndClips() {
         val out = ShortArray(3)
         Pcm.mix(shortArrayOf(1000, 30000, -30000), 1f, shortArrayOf(1000, 30000, -30000), 0.5f, out, 3)

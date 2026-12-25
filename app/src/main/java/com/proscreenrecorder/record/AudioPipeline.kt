@@ -98,7 +98,7 @@ class AudioPipeline(
         val info = MediaCodec.BufferInfo()
         val stamp = AudioTimestamp()
         var framesRead = 0L
-        var anchorUs = -1L
+        val timeline = AudioTimeline(RATE)
         var lastPtsUs = 0L
 
         while (running) {
@@ -114,7 +114,8 @@ class AudioPipeline(
                 Pcm.mix(first, sources[0].second, first, 0f, mixed, n)
             }
 
-            // Time of the first frame in this chunk, on the same monotonic clock as the video.
+            // When the first frame of this chunk was captured, on the same monotonic clock as the video.
+            // framesRead counts only real input: padded silence must not feed back into the estimate.
             val frames = n / CHANNELS
             val estimate = if (
                 sources[0].first.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
@@ -123,30 +124,23 @@ class AudioPipeline(
             } else {
                 System.nanoTime() / 1000 - frames * 1_000_000L / RATE
             }
-            val byCount = framesRead * 1_000_000 / RATE
-            if (anchorUs < 0) anchorUs = estimate - byCount
-            // Follow the sample count for smoothness; correct it slowly so it cannot drift.
-            val error = estimate - (anchorUs + byCount)
-            if (error > 200_000) {
+            framesRead += frames
+
+            val slot = timeline.place(estimate, frames)
+            if (slot.silence > 0) {
                 // Sound was lost. Fill the hole with silence so players stay in sync.
-                Log.w("PSR", "audio lost ${error / 1000} ms")
-                var missing = error * RATE / 1_000_000
-                while (missing > 0 && running) {
-                    val count = minOf(missing, FRAMES.toLong()).toInt()
-                    clock.adjust(anchorUs + framesRead * 1_000_000 / RATE)?.let {
+                Log.w("PSR", "audio lost ${slot.silence * 1000 / RATE} ms")
+                var done = 0L
+                while (done < slot.silence && running) {
+                    val count = minOf(slot.silence - done, FRAMES.toLong()).toInt()
+                    clock.adjust(slot.silencePtsUs + done * 1_000_000 / RATE)?.let {
                         feed(silence, count * CHANNELS, it, 0)
                         drain(info, false)
                     }
-                    framesRead += count
-                    missing -= count
+                    done += count
                 }
-            } else {
-                anchorUs += if (error < -200_000) error else error / 100
             }
-            val ptsCount = framesRead * 1_000_000 / RATE
-            framesRead += frames
-
-            clock.adjust(anchorUs + ptsCount)?.let {
+            clock.adjust(slot.ptsUs)?.let {
                 lastPtsUs = it
                 feed(mixed, n, it, 0)
             }
