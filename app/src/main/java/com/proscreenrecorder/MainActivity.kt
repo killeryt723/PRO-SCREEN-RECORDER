@@ -45,6 +45,8 @@ import com.proscreenrecorder.ui.ThemedBackground
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private var testTone: AudioTrack? = null // held so it is not garbage collected
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
         track.write(samples, 0, samples.size)
         track.setLoopPoints(0, samples.size, -1)
         track.play()
+        testTone = track
     }
 
     @Composable
