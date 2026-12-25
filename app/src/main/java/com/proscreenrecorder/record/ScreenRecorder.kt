@@ -167,7 +167,9 @@ class ScreenRecorder(
                     val pts = clock.adjust(info.presentationTimeUs)
                     if (!codecConfig && info.size > 0) frames++
                     // After a pause, restart on a key frame so the video stays decodable.
-                    if (!codecConfig && info.size > 0 && videoTrack >= 0 && pts != null && (!needKeyFrame || key)) {
+                    if (!codecConfig && info.size > 0 && videoTrack >= 0 && pts != null && (!needKeyFrame || key) &&
+                        !afterStop(info.presentationTimeUs)
+                    ) {
                         needKeyFrame = false
                         info.presentationTimeUs = pts
                         muxer.write(videoTrack, codec.getOutputBuffer(index)!!, info)
@@ -179,10 +181,13 @@ class ScreenRecorder(
             }
         }
 
+        /** Frames drawn while the end of the audio is still being collected. */
+        private fun afterStop(rawUs: Long) = stopRequestedAt != 0L && rawUs > stopRequestedAt / 1000
+
         fun finish(): Boolean {
             stopRequestedAt = System.nanoTime()
             audio?.let {
-                it.stop()
+                it.stop(stopRequestedAt / 1000)
                 systemHeard = systemHeard || it.systemHeard
                 audioMissing = !it.delivered
             }

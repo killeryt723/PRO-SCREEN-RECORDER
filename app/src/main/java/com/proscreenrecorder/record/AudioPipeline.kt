@@ -43,6 +43,11 @@ class AudioPipeline(
     /** Reading never waits for the encoder: chunks queue here. */
     private val captured = LinkedBlockingQueue<Captured>()
     @Volatile private var reading = true
+    /** When the user pressed stop, on the monotonic clock; 0 while recording. */
+    @Volatile private var stopAtUs = 0L
+
+    /** Sound arrives late, so reading goes on this long after stop to collect the end of it. */
+    private fun tailDone() = stopAtUs != 0L && System.nanoTime() / 1000 > stopAtUs + 1_500_000
     private var track = -1
 
     init {
@@ -118,7 +123,7 @@ class AudioPipeline(
         val mixed = ShortArray(size)
         var last = System.nanoTime()
         var longestMs = 0L
-        while (running) {
+        while (running && !tailDone()) {
             val n = fill(sources[0].first, first, size)
             if (n <= 0) continue
             val now = System.nanoTime()
@@ -147,7 +152,7 @@ class AudioPipeline(
      */
     private fun fill(record: AudioRecord, into: ShortArray, count: Int): Int {
         var filled = 0
-        while (running && filled < count) {
+        while (running && !tailDone() && filled < count) {
             val n = record.read(into, filled, count - filled, AudioRecord.READ_NON_BLOCKING)
             if (n < 0) {
                 Log.w("PSR", "audio read error $n")
@@ -170,6 +175,8 @@ class AudioPipeline(
         var lastPtsUs = 0L
 
         fun encode(slot: AudioTimeline.Slot<ShortArray>) {
+            // Whatever belongs after the moment of stopping is left out.
+            if (stopAtUs != 0L && slot.ptsUs >= stopAtUs) return
             if (slot.silence > 0) {
                 // Sound was lost. Fill the hole with silence so players stay in sync.
                 Log.w("PSR", "audio lost ${slot.silence * 1000 / RATE} ms")
@@ -195,8 +202,9 @@ class AudioPipeline(
             timeline.add(chunk.data, chunk.data.size / CHANNELS, chunk.startUs).forEach(::encode)
         }
         timeline.flush().forEach(::encode)
-        Log.i("PSR", "audio lag at end ${timeline.lagUs / 1000} ms")
-        feed(silence, 0, clock.adjust(System.nanoTime() / 1000) ?: lastPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        val end = clock.adjust(if (stopAtUs != 0L) stopAtUs else System.nanoTime() / 1000) ?: lastPtsUs
+        Log.i("PSR", "audio lag at end ${timeline.lagUs / 1000} ms, ends ${(end - lastPtsUs) / 1000} ms before stop")
+        feed(silence, 0, maxOf(end, lastPtsUs), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         drain(info, true)
     }
 
@@ -234,7 +242,9 @@ class AudioPipeline(
         }
     }
 
-    fun stop() {
+    fun stop(atUs: Long) {
+        stopAtUs = atUs
+        reader?.join(2500)
         running = false
         reader?.join(1000)
         reading = false

@@ -4,6 +4,7 @@
 - One recording is one video file, also when the phone rotates.
 - Audio no longer drifts late after rotating; a refused audio input is retried.
 - Stopping no longer risks hanging when no sound arrives; late first video frame fixed.
+- The last moment of sound is no longer cut off when you press Stop.
 - Recording stops and saves by itself before 3.8 GB or when storage is almost full.
 - The Record screen shows how long a recording can be.
 
