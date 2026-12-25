@@ -9,7 +9,7 @@
 - The Record screen shows how long a recording can be.
 
 **Known problems**
-- App sound can drop for a moment, or be out of step for a while, around screen rotation.
+- App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
 - One recording is capped at 3.8 GB (about 60 minutes of fast-moving video at 8 Mbps, about
   2 hours at 4 Mbps). **The 3-hour target is not met or tested.**
 - If Android kills the app or the battery dies while recording, that recording is lost.

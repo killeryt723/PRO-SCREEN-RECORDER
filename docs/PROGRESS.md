@@ -1,48 +1,43 @@
 # Progress report (target: stable release 1 January 2027)
 
-## 25 December 2026
+## 26 December 2026
 
-**Release readiness: not ready for stable.** Latest published build is 0.3.0-test.17, which
-splits a recording on rotation. The newer code is on `main` and is **not published**.
+**Latest experimental pre-release:**
+[v0.4.0-test.1](https://github.com/killeryt723/PRO-SCREEN-RECORDER/releases/tag/v0.4.0-test.1)
+(APK about 24 MB). **Stable release readiness: not ready.**
 
-### Latest emulator run (Android 14, test tone, full screen)
+### Emulator results for that build (automated, not a physical phone)
 
-| Session | One file and shape | Silent gaps | Sync (typical offset) | Result |
-|---|---|---|---|---|
-| E, 40 s, no rotation | yes | none | -90 ms, steady | pass |
-| A, P-L-P | yes | 1 | -10 ms, 2 of 13 markers stray | fail |
-| B, L-P-L | yes | 4 | +11 ms, drift -189 ms | fail |
-| C, many rotations and pause | yes | 2 | +81 ms, 10 of 27 stray | fail |
-| D, 2.5 min | yes | 4 | -28 ms, 10 of 67 stray | fail |
+| Test | Result |
+|---|---|
+| Installs over 0.3.0-test.17 | pass |
+| One file, correct shape, matching track lengths (sessions A-E, up to 2.5 min) | pass |
+| 40 s without rotation: gaps and sync | pass |
+| No-audio, microphone, system+mic: file saved and decodes | pass (sound content not checked) |
+| Auto stop and save at a size limit (tested with a tiny limit) | pass |
+| Rotation: A | pass |
+| Rotation: B, D | short silent gaps (0.2 s, 0.4 s) |
+| Rotation: C (with pause) | **fail**: 1.0 s of gaps; audio about 0.5 s behind for much of the second half |
 
-"Stray" means a marker more than 200 ms from that recording's typical offset.
+The release notes understate C: the offset can last for the rest of a recording, not only a while.
 
-**Test change, stated openly:** the sync check now allows one marker in ten to stray and checks
-drift from start to end, instead of failing on any single outlier. Gap checks are unchanged.
+### Development layers
+Partly done: UI/themes, project setup, device information, screen recording, audio recording,
+library, player, build and test release. Not started or missing: gaming performance tuning,
+floating controls, rename/sort, recovery, update checker, permanent signing, backend (post-launch).
 
-### Fixed today
+### Long recordings
+Longest run: 2.5 minutes. 30 min to 3 h: **not tested**. A recording is capped at 3.8 GB
+(about 60 min of fast-moving video at 8 Mbps), so the 3-hour target is not met.
 
-- Audio drifting late after rotation (silence was added for sound that was only delayed)
-- Recording aborted when Android briefly refused the audio input (now retries)
-- Stopping could hang or crash if the input delivered nothing (reads no longer block)
-- A missing first few seconds of video (surface is re-attached if no frame arrives)
-
-### Open
-
-- Brief silent gaps and unsteady sync around rotation. Likely cause: Android gives playback
-  capture a buffer of about 64 ms; the emulator stalls up to 470 ms while rotating. Not yet
-  checked on a real phone.
+### Next
+1. Stop inserting silence for delays that are not real losses (cause of the C failure).
+2. Verify files beyond 4 GB, or move to a writer that supports them and survives an app kill.
+3. Thermal and storage monitoring during long recordings.
 
 ### Waiting on the owner
-
-1. Approval to publish an experimental pre-release even though rotation audio checks fail.
-2. A real-phone test: record 2 minutes with 4-5 rotations while sound plays.
-3. Permanent signing key: add it to the repository secrets before the stable release.
-4. Accounts and cloud: decide whether they can follow after 1 January (see below). If not,
-   a Supabase project and an SMTP provider are needed.
-
-**Pending real-device tests:** rotation, two-minute session, microphone, single app, a game,
-low storage, incoming call, screen lock, install and update.
+Real-phone test (2 minutes with 4-5 rotations, then 30 minutes), and later the permanent signing
+key.
 
 ## Cloud plan: limits found (Supabase free plan, checked 25 December 2026)
 
