@@ -9,7 +9,7 @@ APK under **Releases** as a pre-release, open **Actions > Android build > Run wo
 It publishes only if all checks pass. Screenshots from that
 run are in the `ci-shots` branch.
 
-## In this version (0.2.0)
+## In this version (0.3.0)
 
 - Start, pause, resume, stop; notification controls
 - H.264 through MediaCodec; 720p to 1440p, 30/60 FPS, limited by the encoder
@@ -18,6 +18,8 @@ run are in the `ci-shots` branch.
 - Eight theme presets with preview
 - Home with detected device specs; Videos, Record, Tools and Settings tabs
 - Single app capture through the Android 14+ system prompt
+- Rotation following, or a fixed landscape or portrait video
+- Grouped settings and a device dashboard
 
 ## Not done yet
 
@@ -25,4 +27,5 @@ run are in the `ci-shots` branch.
 - Device profiles, automatic audio recommendation, storage manager
 - Update checker, release signing, privacy policy
 - **No testing on a physical device**: audio sync, drift and performance are unverified
-- Orientation is fixed when recording starts
+- A rotation or app size change in Auto mode starts a new file
+- Single app capture and microphone are untested

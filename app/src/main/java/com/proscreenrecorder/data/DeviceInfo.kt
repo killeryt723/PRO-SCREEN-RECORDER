@@ -63,7 +63,7 @@ data class DeviceInfo(
                 runCatching {
                     File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
                 }.getOrNull()
-            }.maxOrNull()?.takeIf { it > 0 }
+            }.maxOrNull()?.takeIf { it >= 100_000 } // some devices report a placeholder
             val thermal = when (context.getSystemService(PowerManager::class.java).currentThermalStatus) {
                 PowerManager.THERMAL_STATUS_NONE -> "Normal"
                 PowerManager.THERMAL_STATUS_LIGHT -> "Slightly warm"
