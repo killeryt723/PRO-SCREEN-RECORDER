@@ -7,4 +7,12 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+*.p12
+*.pfx
+*.pem
+*.key
+*.base64
+.env
+.env.*
+google-services.json
 __pycache__/
