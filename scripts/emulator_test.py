@@ -110,23 +110,40 @@ def sync_offsets(path):
             when = float(line.split("pts_time:")[1])
         elif "signalstats.VAVG=" in line:
             frames.append((when, float(line.split("=")[1]) > 140))
-    start = float(run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=start_time",
-                       "-of", "csv=p=0", path]).stdout.strip() or 0)
-    pcm = run(["ffmpeg", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]).stdout
+    # aresample keeps timestamp holes as silence, so beeps stay at their playback times.
+    pcm = run(["ffmpeg", "-i", path, "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "8000",
+               "-f", "s16le", "-"]).stdout
     samples = memoryview(pcm).cast("h")
-    levels = [(start + i / 8000, max(map(abs, samples[i:i + 80])) > 8000) for i in range(0, len(samples) - 80, 80)]
+    levels = [(i / 8000, max(map(abs, samples[i:i + 80])) > 8000) for i in range(0, len(samples) - 80, 80)]
     beeps = rising(levels)
     return [(f, min((f - b for b in beeps), key=abs)) for f in rising(frames) if beeps]
 
 
+def packet_times(path, stream):
+    out = run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries", "packet=dts_time",
+               "-of", "csv=p=0", path]).stdout.decode()
+    return [float(v) for v in re.findall(r"^-?[\d.]+", out, re.M)]
+
+
+def screen_is_landscape():
+    header = adb("exec-out", "screencap", "-p")[16:24]
+    return int.from_bytes(header[:4], "big") > int.from_bytes(header[4:], "big")
+
+
 def session(name, steps, start_rotation):
     """steps: (action, seconds) where action is a rotation, "pause" or None."""
+    shell("logcat -c -b main")
     shell(f"am force-stop {PKG}")
     shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
     rotate(start_rotation)
     time.sleep(2)
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2 --ez tone true")
     time.sleep(6)
+    # The launcher is portrait only, so ask again now that the app is in front.
+    rotate(1 - start_rotation)
+    time.sleep(2)
+    rotate(start_rotation)
+    time.sleep(4)
     tap("START RECORDING")
     time.sleep(3)
     started = tap("Start now|Start")
@@ -142,6 +159,8 @@ def session(name, steps, start_rotation):
             current = action
         begin = time.time() - started - paused_for
         time.sleep(seconds)
+        if screen_is_landscape() != (current == LANDSCAPE):
+            problems.append(f"{name}: test could not rotate the screen in phase {len(phases) + 1}")
         phases.append((current, (begin + time.time() - started - paused_for) / 2))
         if name == "C":
             shot(f"C_{len(phases)}")
@@ -168,10 +187,22 @@ def session(name, steps, start_rotation):
         problems.append(f"{name}: canvas is not landscape")
     if abs(lengths[0] - lengths[1]) > 1.0 or abs(max(lengths) - expected) > 5:
         problems.append(f"{name}: lengths do not match")
-    errors = run(["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"]).stderr.decode().strip()
+    # Keep the file's own variable frame timing; the default rounds close frames onto one tick.
+    errors = run(["ffmpeg", "-v", "error", "-i", path, "-fps_mode", "passthrough", "-enc_time_base", "demux",
+                  "-f", "null", "-"]).stderr.decode().strip()
     if errors:
         problems.append(f"{name}: decode errors: {errors[:200]}")
-    log = subprocess.run(["ffmpeg", "-i", path, "-af", "silencedetect=noise=-45dB:d=0.3", "-vf",
+    for stream in ("v", "a"):
+        times = packet_times(path, stream)
+        if any(b <= a for a, b in zip(times, times[1:])):
+            problems.append(f"{name}: {stream} timestamps go backwards")
+    audio = packet_times(path, "a")
+    holes = [round(b - a, 2) for a, b in zip(audio, audio[1:]) if b - a > 0.05]
+    lost = re.findall(r"audio lost (\d+) ms", shell("logcat -d -s PSR"))
+    report.append(f"{name}: audio timestamp holes={holes} lost-and-padded ms={lost}\n")
+    if holes or lost:
+        problems.append(f"{name}: audio samples were lost")
+    log = subprocess.run(["ffmpeg", "-i", path, "-af", "silencedetect=noise=-45dB:d=0.1", "-vf",
                           "blackdetect=d=0.1:pic_th=0.99", "-f", "null", "-"], capture_output=True, text=True).stderr
     gaps = [float(v) for v in re.findall(r"silence_start: (-?[\d.]+)", log) if 1 < float(v) < lengths[0] - 1.5]
     black = re.findall(r"black_start:\S+ black_end:\S+ black_duration:\S+", log)

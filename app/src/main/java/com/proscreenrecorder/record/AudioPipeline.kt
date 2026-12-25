@@ -11,6 +11,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
+import android.os.Process
+import android.util.Log
 import kotlin.concurrent.thread
 
 private const val RATE = 48_000
@@ -43,10 +45,11 @@ class AudioPipeline(
             .setSampleRate(RATE)
             .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
             .build()
+        // Room for two seconds: a rotation can stall the phone, and a small buffer loses sound.
         val bufferBytes = maxOf(
-            AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT),
-            FRAMES * CHANNELS * 2,
-        ) * 4
+            AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT) * 4,
+            RATE * CHANNELS * 2 * 2,
+        )
 
         if (mode.usesSystem) {
             val capture = AudioPlaybackCaptureConfiguration.Builder(projection)
@@ -86,6 +89,8 @@ class AudioPipeline(
     }
 
     private fun loop() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val silence = ShortArray(FRAMES * CHANNELS)
         val size = FRAMES * CHANNELS
         val first = ShortArray(size)
         val second = ShortArray(size)
@@ -122,10 +127,26 @@ class AudioPipeline(
             if (anchorUs < 0) anchorUs = estimate - byCount
             // Follow the sample count for smoothness; correct it slowly so it cannot drift.
             val error = estimate - (anchorUs + byCount)
-            anchorUs += if (kotlin.math.abs(error) > 200_000) error else error / 100
+            if (error > 200_000) {
+                // Sound was lost. Fill the hole with silence so players stay in sync.
+                Log.w("PSR", "audio lost ${error / 1000} ms")
+                var missing = error * RATE / 1_000_000
+                while (missing > 0 && running) {
+                    val count = minOf(missing, FRAMES.toLong()).toInt()
+                    clock.adjust(anchorUs + framesRead * 1_000_000 / RATE)?.let {
+                        feed(silence, count * CHANNELS, it, 0)
+                        drain(info, false)
+                    }
+                    framesRead += count
+                    missing -= count
+                }
+            } else {
+                anchorUs += if (error < -200_000) error else error / 100
+            }
+            val ptsCount = framesRead * 1_000_000 / RATE
             framesRead += frames
 
-            clock.adjust(anchorUs + byCount)?.let {
+            clock.adjust(anchorUs + ptsCount)?.let {
                 lastPtsUs = it
                 feed(mixed, n, it, 0)
             }
@@ -136,7 +157,13 @@ class AudioPipeline(
     }
 
     private fun feed(data: ShortArray, count: Int, ptsUs: Long, flags: Int) {
-        val index = codec.dequeueInputBuffer(20_000)
+        // Never drop a chunk: empty the encoder's output until it accepts the input.
+        var index = codec.dequeueInputBuffer(10_000)
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (index < 0 && System.nanoTime() < deadline) {
+            drain(MediaCodec.BufferInfo(), false)
+            index = codec.dequeueInputBuffer(10_000)
+        }
         if (index < 0) return
         val buffer = codec.getInputBuffer(index)!!
         buffer.clear()
