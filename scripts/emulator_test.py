@@ -33,7 +33,7 @@ GALLERY = "/sdcard/Movies/ProScreenRecorder"
 
 
 def gallery_files():
-    return [f for f in shell(f"ls {GALLERY} 2>/dev/null").splitlines() if f.endswith(".mp4")]
+    return [f for f in shell(f"ls {GALLERY} 2>/dev/null; true").splitlines() if f.endswith(".mp4")]
 
 
 def app_files():
@@ -415,6 +415,12 @@ def auto_shape(name, held, turn_after=0, record=14):
     size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
                 "-of", "csv=p=0", path]).stdout.decode().strip()
     width, height = map(int, size.split(",")[:2])
+    # A short file means the recording began long after it should have.
+    length = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                        path]).stdout.decode())
+    if length < (record - 6 if held == LANDSCAPE else 8):
+        problems.append(f"{name}: recording started late, only {length:.1f}s long")
+    report.append(f"{name}: {length:.1f}s\n")
     w, h = content_box(path, 3)
     if (width > height) != (held == LANDSCAPE) or w < 0.94 * width or h < 0.94 * height:
         problems.append(f"{name}: video {width}x{height} picture {w}x{h}")
