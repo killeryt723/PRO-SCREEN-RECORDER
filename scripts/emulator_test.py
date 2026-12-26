@@ -527,24 +527,37 @@ def sharp_and_bubble():
     tap("Start now|Start")
     time.sleep(4)
     shot("8_bubble_recording")
+    front = shell("dumpsys activity activities | grep -i ResumedActivity")
+    if PKG in front:
+        problems.append("recording from the floating button jumped into the app instead of staying put")
+    else:
+        report.append("PASS: the floating button records whatever was on screen, without opening the app\n")
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(3)
     rotate(LANDSCAPE)
     time.sleep(6)
+    turned = screen_is_landscape()
     rotate(PORTRAIT)
     time.sleep(3)
-    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
-    time.sleep(5)
     tap("Stop & save")
     time.sleep(10)
     path = "shots/session_sharp.mp4"
     if fetch("sharp", path):
         size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
                     "-of", "csv=p=0", path]).stdout.decode().strip()
-        report.append(f"sharp: {size}; landscape picture {content_box(path, 9)}\n")
         width, height = map(int, size.split(",")[:2])
-        if width != height or width < 1440:
+        length = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                            path]).stdout.decode())
+        boxes = [content_box(path, t) for t in range(1, int(length))]
+        widest = max(boxes, default=(0, 0))
+        report.append(f"sharp: {size}; screen turned={turned}; widest picture={widest}\n")
+        # The emulator's software encoder stops at about 1440x1440; real phones can go higher.
+        if width != height or width < 1400:
             problems.append(f"sharp: canvas {size} is not a large square")
+        elif turned and widest[0] < 0.94 * width:
+            problems.append(f"sharp: landscape picture {widest} does not fill the width")
         else:
-            report.append(f"PASS: sharp gaming mode recorded a {width}x{height} square through a rotation\n")
+            report.append(f"PASS: sharp gaming mode recorded a {width}x{height} square\n")
     shell("wm size reset")
 
 
