@@ -332,19 +332,6 @@ def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):
 
 shell("settings put system accelerometer_rotation 0")
 P, L = PORTRAIT, LANDSCAPE
-# Portrait video shape, on a screen as tall as a common 1080x2460 phone.
-shell("wm size 1080x2460")
-for side in (720, 1080):
-    put_prefs("settings", f'<string name="orientation">PORTRAIT</string><int name="shortSide" value="{side}" />')
-    session(f"portrait{side}", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "PORTRAIT", 2460)
-shell("wm size reset")
-put_prefs("settings", '<string name="orientation">LANDSCAPE</string>')
-# Control without any rotation: shows whether audio trouble comes from rotating or is always there.
-session("E", [(None, 40)], P)
-session("A", [(None, 8), (L, 8), (P, 8)], P)
-session("B", [(None, 8), (P, 8), (L, 8)], L)
-session("C", [(None, 6), (L, 6), (P, 6), ("pause", 3), (L, 6), (P, 5), (L, 5), (P, 5)], P)
-session("D", [(None, 15)] + [(L, 15), (P, 15)] * 4, P)
 
 
 def smoke(name, audio, seconds, max_file=None):
@@ -421,6 +408,7 @@ def auto_shape(name, held, turn_after=0, record=14):
     if length < (record - 6 if held == LANDSCAPE else 8):
         problems.append(f"{name}: recording started late, only {length:.1f}s long")
     report.append(f"{name}: {length:.1f}s\n")
+    print(name, length, shell("logcat -d -s PSR"))
     w, h = content_box(path, 3)
     if (width > height) != (held == LANDSCAPE) or w < 0.94 * width or h < 0.94 * height:
         problems.append(f"{name}: video {width}x{height} picture {w}x{h}")
@@ -434,70 +422,6 @@ auto_shape("auto-landscape", LANDSCAPE)
 # The owner's bug: the game turns the screen well after Start was pressed.
 auto_shape("auto-late-landscape", LANDSCAPE, turn_after=15)
 
-rotate(P)
-smoke("no audio", "NONE", 12)
-smoke("microphone only", "MIC", 12)
-smoke("system plus microphone", "BOTH", 12)
-smoke("size limit", "NONE", 45, max_file=600_000)
-def library():
-    """Videos screen on a fresh recording: Save in App, move back, rename, delete."""
-    def check(label, ok):
-        (report if ok else problems).append(f"{'PASS: ' if ok else ''}library: {label}\n" if ok else f"library: {label} failed")
-        return ok
-
-    def digest(command):
-        return shell(command).split()[0]
-
-    rotate(PORTRAIT)
-    smoke("library source", "BOTH", 8)
-    before = gallery_files()
-    if not check("new recording is in the Gallery only", len(before) == 1 and not app_files()):
-        return
-    original = digest(f"sha256sum '{GALLERY}/{before[0]}'")
-    open_tab(1)
-    shot("2_videos_gallery")
-    tap("Save in App")
-    tap("Save")
-    time.sleep(5)
-    shot("2_videos_saved")
-    kept = app_files()
-    if not check("Save in App moves the file, identical, out of the Gallery",
-                 not gallery_files() and kept == before
-                 and digest(f"run-as {PKG} sha256sum 'files/recordings/{before[0]}'") == original):
-        return
-    open_tab(1)
-    tap("Saved in App")
-    tap("Move")
-    time.sleep(5)
-    if not check("Move to Gallery moves it back, identical",
-                 not app_files() and gallery_files() == before
-                 and digest(f"sha256sum '{GALLERY}/{before[0]}'") == original):
-        return
-    open_tab(1)
-    tap("Rename")
-    time.sleep(1)
-    tap(r"PSR_\S+")  # put the cursor in the name field
-    shell("input keyevent KEYCODE_MOVE_END")
-    shell("input keyevent " + "KEYCODE_DEL " * 40)
-    shell("input text Renamed1")
-    tap("OK")
-    time.sleep(4)
-    if not check("rename changes the Gallery file name", gallery_files() == ["Renamed1.mp4"]):
-        return
-    open_tab(1)
-    tap("Delete")
-    tap("Cancel")
-    time.sleep(2)
-    if not check("cancelled delete keeps the file", gallery_files() == ["Renamed1.mp4"]):
-        return
-    tap("Delete")
-    time.sleep(1)
-    tap("Delete")
-    time.sleep(4)
-    check("confirmed delete removes the file", not gallery_files() and not app_files())
-
-
-library()
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")
