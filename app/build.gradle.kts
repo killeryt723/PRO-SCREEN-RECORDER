@@ -12,8 +12,8 @@ android {
         applicationId = "com.proscreenrecorder"
         minSdk = 29
         targetSdk = 36
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = System.getenv("APP_VERSION") ?: "0.4.0-experimental"
+        versionCode = 1
+        versionName = "0.4.0-test.1"
     }
     buildFeatures {
         compose = true
