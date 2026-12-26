@@ -500,6 +500,7 @@ adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
 shell(f"pm grant {PKG} android.permission.RECORD_AUDIO")
 shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 shell("settings put system accelerometer_rotation 0")
+shell("cmd statusbar collapse")
 sharp_and_bubble()
 open("shots/probe.txt", "w").write("".join(report) + "".join("PROBLEM: " + p + "\n" for p in problems))
 if problems:
