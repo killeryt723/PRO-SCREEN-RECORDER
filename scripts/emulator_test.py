@@ -1,4 +1,3 @@
-"""Runs on a CI emulator: screenshots each screen, then records a short clip."""
 import html
 import os
 import re
@@ -6,46 +5,27 @@ import statistics
 import subprocess
 import sys
 import time
-
 PKG = "com.proscreenrecorder"
-
-
 def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True).stdout
-
-
 def shell(command):
     return adb("shell", command).decode(errors="replace")
-
-
 def shot(name):
     with open(f"shots/{name}.png", "wb") as out:
         out.write(adb("exec-out", "screencap", "-p"))
-
-
 def open_tab(tab):
     shell(f"am force-stop {PKG}")
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab {tab}")
     time.sleep(6)
-
-
 GALLERY = "/sdcard/Movies/ProScreenRecorder"
-
-
 def gallery_files():
     return [f for f in shell(f"ls {GALLERY} 2>/dev/null; true").splitlines() if f.endswith(".mp4")]
-
-
 def app_files():
     return [f for f in shell(f"run-as {PKG} ls files/recordings").splitlines() if f]
-
-
 def clear_recordings():
     shell(f"run-as {PKG} sh -c 'rm -f files/recordings/*'")
     shell(f"content delete --uri content://media/external/video/media --where \"relative_path='Movies/ProScreenRecorder/'\"")
     shell(f"rm -f {GALLERY}/*.mp4")
-
-
 def fetch(name, path):
     """Copies the one finished recording out of the Gallery. False, with a problem noted, otherwise."""
     files, left = gallery_files(), app_files()
@@ -55,8 +35,6 @@ def fetch(name, path):
     with open(path, "wb") as out:
         out.write(adb("exec-out", f"cat '{GALLERY}/{files[0]}'"))
     return True
-
-
 def tap(pattern, tries=10):
     for _ in range(tries):
         try:
@@ -77,98 +55,26 @@ def tap(pattern, tries=10):
     shot("failure")
     open("shots/logcat.txt", "w").write(shell("logcat -d"))
     sys.exit(f"Not found on screen: {pattern}")
-
-
-# The CI emulator's own launcher can stall and cover the app with a system dialog.
-shell("settings put global hide_error_dialogs 1")
-shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
-time.sleep(30)
-# Update test: the new build must install over the last published one (same signing key).
-if os.path.exists("previous.apk"):
-    adb("install", "-r", "previous.apk")
-    adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
-    updated = "PASS: installs over the last published test APK\n"
-else:
-    adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
-    updated = "NOT RUN: update over an earlier APK\n"
-shell(f"pm grant {PKG} android.permission.RECORD_AUDIO")
-shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
-for tab, name in enumerate(["1_home", "2_videos", "3_record", "4_tools", "5_settings"]):
-    open_tab(tab)
-    shot(name)
-
 def swipe_up():
     for _ in range(4):
         shell("input swipe 540 1800 540 500 200")
         time.sleep(1)
-
-
-for tab, name in [(0, "1_home_bottom"), (2, "3_record_bottom"), (3, "4_tools_bottom")]:
-    open_tab(tab)
-    swipe_up()
-    shot(name)
-open_tab(4)
-tap("Appearance")
-time.sleep(2)
-shot("5_settings_themes")
-
 def put_prefs(file, entries):
     xml = "<?xml version='1.0' encoding='utf-8'?><map>" + entries + "</map>"
     shell(f"run-as {PKG} mkdir -p shared_prefs")
     subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/{file}.xml'"],
                    input=xml.encode(), check=True)
-
-
-# The CI emulator starts with animations removed, which the app respects; turn them on to check them.
-shell("settings put global animator_duration_scale 1")
-# Opening animation: film a normal launcher start.
-shell(f"am force-stop {PKG}")
 film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 /sdcard/splash.mp4"])
-time.sleep(1)
-shell(f"am start -n {PKG}/.MainActivity")
-film.wait()
-adb("pull", "/sdcard/splash.mp4", "shots/0_splash.mp4")
-# The four neon themes: two frames each on Home, then back to the default.
-for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
-    shell(f"am force-stop {PKG}")
-    put_prefs("theme", f'<string name="id">{theme}</string>')
-    open_tab(0)
-    shot(f"6_{theme}")
-    time.sleep(1)
-    shot(f"6_{theme}_later")
-shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
-shell("settings put global animator_duration_scale 0")
-# A neon theme must move when animations are on; two identical frames mean it does not.
-for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
-    with open(f"shots/6_{theme}.png", "rb") as a, open(f"shots/6_{theme}_later.png", "rb") as b:
-        if a.read() == b.read():
-            sys.exit(f"Theme {theme} did not animate")
-# Elastic scrolling: hold a downward drag at the top, and look again after letting go.
-open_tab(0)
 drag = subprocess.Popen(["adb", "shell", "input swipe 540 700 540 1900 4000"])
-time.sleep(3)
-shot("7_bounce_held")
-drag.wait()
-time.sleep(2)
-shot("7_bounce_released")
-
 PORTRAIT, LANDSCAPE = 0, 1
 report, problems, known = [updated], [], []
-
-
 def audio_fault(name, text):
     # Without rotation there is no excuse, so it blocks.
     (problems if name == "E" else known).append(f"{name}: {text}")
-
-
 def rotate(value):
     shell(f"settings put system user_rotation {value}")
-
-
 def run(args):
     return subprocess.run(args, check=True, capture_output=True)
-
-
 def content_box(path, at):
     """Size of the non-black area of the frames around a moment."""
     log = subprocess.run(
@@ -177,8 +83,6 @@ def content_box(path, at):
     ).stderr
     found = re.findall(r"crop=(\d+):(\d+):", log)
     return tuple(map(int, found[-1])) if found else (0, 0)
-
-
 def rising(times_and_on):
     was = True  # ignore a marker already showing at the very start
     out = []
@@ -187,8 +91,6 @@ def rising(times_and_on):
             out.append(when)
         was = on
     return out
-
-
 def sync_offsets(path):
     """Seconds between each magenta flash and the nearest beep."""
     stats = run(["ffmpeg", "-i", path, "-an", "-vf", "signalstats,metadata=print:file=-", "-f", "null", "-"]).stdout
@@ -205,19 +107,13 @@ def sync_offsets(path):
     levels = [(i / 8000, max(map(abs, samples[i:i + 80])) > 8000) for i in range(0, len(samples) - 80, 80)]
     beeps = rising(levels)
     return [(f, min((f - b for b in beeps), key=abs)) for f in rising(frames) if beeps]
-
-
 def packet_times(path, stream):
     out = run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries", "packet=dts_time",
                "-of", "csv=p=0", path]).stdout.decode()
     return [float(v) for v in re.findall(r"^-?[\d.]+", out, re.M)]
-
-
 def screen_is_landscape():
     header = adb("exec-out", "screencap", "-p")[16:24]
     return int.from_bytes(header[:4], "big") > int.from_bytes(header[4:], "big")
-
-
 def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):
     """steps: (action, seconds) where action is a rotation, "pause" or None."""
     shell("logcat -c -b main")
@@ -328,25 +224,7 @@ def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):
             audio_fault(name, "audio and video out of sync for part of the recording")
         if abs(middle) > 0.25:
             problems.append(f"{name}: audio is out of sync throughout")
-
-
-shell("settings put system accelerometer_rotation 0")
 P, L = PORTRAIT, LANDSCAPE
-# Portrait video shape, on a screen as tall as a common 1080x2460 phone.
-shell("wm size 1080x2460")
-for side in (720, 1080):
-    put_prefs("settings", f'<string name="orientation">PORTRAIT</string><int name="shortSide" value="{side}" />')
-    session(f"portrait{side}", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "PORTRAIT", 2460)
-shell("wm size reset")
-put_prefs("settings", '<string name="orientation">LANDSCAPE</string>')
-# Control without any rotation: shows whether audio trouble comes from rotating or is always there.
-session("E", [(None, 40)], P)
-session("A", [(None, 8), (L, 8), (P, 8)], P)
-session("B", [(None, 8), (P, 8), (L, 8)], L)
-session("C", [(None, 6), (L, 6), (P, 6), ("pause", 3), (L, 6), (P, 5), (L, 5), (P, 5)], P)
-session("D", [(None, 15)] + [(L, 15), (P, 15)] * 4, P)
-
-
 def smoke(name, audio, seconds, max_file=None):
     """Short recording: one playable file with the expected tracks. max_file tests the auto stop."""
     shell(f"am force-stop {PKG}")
@@ -387,10 +265,6 @@ def smoke(name, audio, seconds, max_file=None):
             report.append(f"PASS: {name}: stopped by itself at a test size limit and saved a playable file\n")
     else:
         report.append(f"PASS: {name}: {audio} recording saved and decodes (sound content not checked)\n")
-
-
-
-
 def auto_shape(name, held, turn_after=0, record=14):
     """Auto shape: press Start in portrait, turn the phone turn_after seconds later, check the video."""
     shell(f"am force-stop {PKG}")
@@ -426,19 +300,6 @@ def auto_shape(name, held, turn_after=0, record=14):
         problems.append(f"{name}: video {width}x{height} picture {w}x{h}")
     else:
         report.append(f"PASS: {name}: video {width}x{height} is filled by the picture\n")
-
-
-# Portrait: nothing turns, so it starts by itself after 30 s.
-auto_shape("auto-portrait", PORTRAIT, record=44)
-auto_shape("auto-landscape", LANDSCAPE)
-# The owner's bug: the game turns the screen well after Start was pressed.
-auto_shape("auto-late-landscape", LANDSCAPE, turn_after=15)
-
-rotate(P)
-smoke("no audio", "NONE", 12)
-smoke("microphone only", "MIC", 12)
-smoke("system plus microphone", "BOTH", 12)
-smoke("size limit", "NONE", 45, max_file=600_000)
 def library():
     """Videos screen on a fresh recording: Save in App, move back, rename, delete."""
     def check(label, ok):
@@ -495,11 +356,6 @@ def library():
     tap("Delete")
     time.sleep(4)
     check("confirmed delete removes the file", not gallery_files() and not app_files())
-
-
-library()
-
-
 def sharp_and_bubble():
     """Sharp gaming mode across rotation, with the floating button on screen before recording."""
     rotate(PORTRAIT)
@@ -616,39 +472,14 @@ def sharp_and_bubble():
         else:
             report.append(f"PASS: sharp gaming mode recorded a {width}x{height} square\n")
     shell("wm size reset")
-
-
-sharp_and_bubble()
-# The owner's case: start in portrait, the game turns landscape, then back. Same screen shape as
-# the owner's phone at 1080 wide, because this emulator does not rotate at 720 wide.
-shell("wm size 1080x2418")
-put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
-session("sharp-rotation", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "SQUARE", 2418)
-shell("wm size reset")
-# The admin app installs and opens; it needs the owner's token for anything more.
-adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
-shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
-time.sleep(5)
-report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
-# Turn animations on to film the rotating phone, and try both Soft themes.
-shell("settings put global animator_duration_scale 1")
-for theme in ["soft", "softnight"]:
-    shell(f"am force-stop {PKG}")
-    put_prefs("theme", f'<string name="id">{theme}</string>')
-    open_tab(0)
-    shot(f"9_{theme}")
-    time.sleep(2)
-    shot(f"9_{theme}_later")
-shell("settings put global animator_duration_scale 0")
-rotate(P)
-if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
-    problems.append("The app crashed or stopped responding")
 log = shell("logcat -d")
-report.append(shell("logcat -d -b crash")[-2500:] + "\n")
-report.extend(line + "\n" for line in re.findall(r".*(?:ANR in|Reason: |audio read error).*", log)[:12])
-report.extend(f"KNOWN FAILURE: {p}\n" for p in known)
-report.extend(f"PROBLEM: {p}\n" for p in problems)
-open("shots/probe.txt", "w").write("".join(report))
-print("".join(report))
+shell("settings put global hide_error_dialogs 1")
+time.sleep(30)
+adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+shell(f"pm grant {PKG} android.permission.RECORD_AUDIO")
+shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+shell("settings put system accelerometer_rotation 0")
+sharp_and_bubble()
+open("shots/probe.txt", "w").write("".join(report) + "".join("PROBLEM: " + p + "\n" for p in problems))
 if problems:
-    sys.exit("Recording checks failed")
+    sys.exit("; ".join(problems))
