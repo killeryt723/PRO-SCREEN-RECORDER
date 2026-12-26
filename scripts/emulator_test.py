@@ -498,6 +498,85 @@ def library():
 
 
 library()
+
+
+def sharp_and_bubble():
+    """Sharp gaming mode across rotation, with the floating button on screen before recording."""
+    rotate(PORTRAIT)
+    shell("wm size 720x1612")  # the owner's screen shape
+    shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
+    put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
+    shell(f"am force-stop {PKG}")
+    clear_recordings()
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(6)
+    tap("Show")
+    time.sleep(2)
+    shot("8_bubble_idle")
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(100)  # does the button survive the app being in the background?
+    shot("8_bubble_after_100s")
+    # uiautomator does not see overlay windows, so look for the window and tap where the button sits.
+    windows = shell("dumpsys window windows")
+    alive = f"APPLICATION_OVERLAY" in windows
+    (report if alive else problems).append("PASS: floating button still there after 100 s in the background\n"
+                                           if alive else "floating button disappeared in the background")
+    density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    shell(f"input tap {int(72 * density)} {int(192 * density)}")
+    time.sleep(3)
+    tap("Start now|Start")
+    time.sleep(4)
+    shot("8_bubble_recording")
+    front = shell("dumpsys activity activities | grep -i ResumedActivity")
+    if PKG in front:
+        problems.append("recording from the floating button jumped into the app instead of staying put")
+    else:
+        report.append("PASS: the floating button records whatever was on screen, without opening the app\n")
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(3)
+    time.sleep(6)
+    tap("Stop & save")
+    time.sleep(10)
+    path = "shots/session_sharp.mp4"
+    if fetch("sharp", path):
+        size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
+                    "-of", "csv=p=0", path]).stdout.decode().strip()
+        width, height = map(int, size.split(",")[:2])
+        length = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                            path]).stdout.decode())
+        boxes = [content_box(path, t) for t in range(1, int(length))]
+        widest = max(boxes, default=(0, 0))
+        report.append(f"sharp: {size}; widest picture={widest}\n")
+        # The emulator's software encoder stops at about 1440x1440; real phones can go higher.
+        if width != height or width < 1400:
+            problems.append(f"sharp: canvas {size} is not a large square")
+        else:
+            report.append(f"PASS: sharp gaming mode recorded a {width}x{height} square\n")
+    shell("wm size reset")
+
+
+sharp_and_bubble()
+# The owner's case: start in portrait, the game turns landscape, then back. Same screen shape as
+# the owner's phone at 1080 wide, because this emulator does not rotate at 720 wide.
+shell("wm size 1080x2418")
+put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
+session("sharp-rotation", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "SQUARE", 2418)
+shell("wm size reset")
+# The admin app installs and opens; it needs the owner's token for anything more.
+adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
+shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
+time.sleep(5)
+report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
+# Turn animations on to film the rotating phone, and try both Soft themes.
+shell("settings put global animator_duration_scale 1")
+for theme in ["soft", "softnight"]:
+    shell(f"am force-stop {PKG}")
+    put_prefs("theme", f'<string name="id">{theme}</string>')
+    open_tab(0)
+    shot(f"9_{theme}")
+    time.sleep(2)
+    shot(f"9_{theme}_later")
+shell("settings put global animator_duration_scale 0")
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")

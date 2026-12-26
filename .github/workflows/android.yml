@@ -40,7 +40,7 @@ jobs:
                 --jq '[.[].tagName | select(startswith("v0.4.0-test."))] | length')
           echo "APP_VERSION=0.4.0-test.$((n + 1))" >> "$GITHUB_ENV"
           last=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
-          [ -z "$last" ] || gh release download "$last" --repo "$GITHUB_REPOSITORY" -p '*.apk' -O previous.apk
+          [ -z "$last" ] || gh release download "$last" --repo "$GITHUB_REPOSITORY" -p 'ProScreenRecorder-*.apk' -O previous.apk
       - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
       - name: Enable KVM
         run: |
@@ -80,6 +80,14 @@ jobs:
           name="${APP_VERSION}"
           apk="ProScreenRecorder-${name}-experimental.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          admin="PSRAdmin-${name}-experimental.apk"
+          cp admin/build/outputs/apk/debug/admin-debug.apk "$admin"
+          # Phones only accept an update signed with the same key, so never publish one that is not.
+          if [ -f previous.apk ]; then
+            tool=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+            cert() { "$tool" verify --print-certs "$1" | grep -m1 'SHA-256'; }
+            [ "$(cert previous.apk)" = "$(cert "$apk")" ] || { echo "Signing key changed; not publishing"; exit 1; }
+          fi
           {
             cat docs/EXPERIMENTAL_NOTES.md
             printf '\n**Version** %s | **Build date** %s | **Commit** %s\n' "$name" "$(date -u +%F)" "${GITHUB_SHA::7}"
@@ -87,7 +95,7 @@ jobs:
             grep -E '^(PASS|NOT RUN|KNOWN FAILURE|PROBLEM)|: one file|sync median|audio gaps' shots/probe.txt
             printf '```\nUnit tests and lint passed. Nothing has been tested on a physical phone.\n'
           } > notes.md
-          gh release create "v${name}" "$apk" \
+          gh release create "v${name}" "$apk" "$admin" \
             --prerelease --target "$GITHUB_SHA" \
             --title "EXPERIMENTAL v${name} (not stable)" \
             --notes-file notes.md

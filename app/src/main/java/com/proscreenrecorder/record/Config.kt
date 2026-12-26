@@ -14,7 +14,7 @@ enum class Orientation(val label: String) {
     AUTO("Auto"),
     LANDSCAPE("Landscape (games)"),
     PORTRAIT("Portrait"),
-    SQUARE("Square (both)"),
+    SQUARE("Sharp gaming (square)"),
 }
 
 data class RecordConfig(

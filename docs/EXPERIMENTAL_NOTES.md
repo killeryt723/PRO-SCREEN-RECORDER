@@ -1,8 +1,11 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
-**Changes since 0.4.0-test.6**
-- Added Floating Bubble controls (Record tab > Floating bubble): open your game or vertical app first, then tap `● REC` on the floating bubble so the recording locks directly to that screen's full orientation (full-frame landscape for games, full-frame portrait for vertical apps, no black bars).
-- Includes Videos library search, storage filter, and sort options.
+**New in this build**
+- In-app updates: the app checks GitHub once a day (can be turned off), verifies the download and Android asks you to confirm.
+- Sharp gaming (square) video shape: full sharpness in portrait and landscape; crop to 16:9 when editing. A "Recommended for your phone" card sets it.
+- Floating button: icons instead of emoji; hidden while recording (or faint, if you switch that on).
+- Soft Cloud and Soft Night themes, light/dark/follow-phone, slowly turning phone on Home.
+- Separate PSR Admin app (second APK) for release notes, rollout, withdraw and new builds.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -16,9 +19,9 @@
   it the video stays in the app.
 - Screen shapes that differ from the chosen video shape get black bars.
 
-**Still being built:** long recordings beyond 3.8 GB, recovery, floating controls, update checker.
+**Still being built:** long recordings beyond 3.8 GB, recovery, accounts and cloud backup.
 
 **Installing:** update over the last test build directly. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** with Auto, press Start, then open your game; check the video fills the frame. Also close and reopen the app; try the four Neon themes; pull each screen up and down.
+**Please test:** tap "Use recommended", record from portrait into a game and zoom the video; check the floating button is not in the video.

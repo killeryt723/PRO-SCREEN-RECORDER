@@ -4,7 +4,13 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.Canvas
@@ -53,6 +59,7 @@ import com.proscreenrecorder.data.DeviceInfo
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderState
+import com.proscreenrecorder.update.Updater
 
 private val Orange = Color(0xFFF07C00)
 private val Purple = Color(0xFF8B3FE0)
@@ -68,7 +75,7 @@ fun TintCard(accent: Color, modifier: Modifier = Modifier, content: @Composable 
             .shadow(p.glow.dp, p.shape, ambientColor = accent, spotColor = accent)
             .clip(p.shape)
             .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.16f).compositeOver(base), base)))
-            .border(1.dp, accent.copy(alpha = 0.35f), p.shape)
+            .border(1.dp, accent.copy(alpha = if (p.soft) 0f else 0.35f), p.shape)
             .padding(16.dp),
     ) { content() }
 }
@@ -138,17 +145,44 @@ private fun Spec(label: String, value: String, modifier: Modifier) {
     }
 }
 
+/** A phone that turns slowly on the spot; stands still when the phone has animations turned off. */
 @Composable
 private fun PhoneArt(accent: Color) {
-    Canvas(Modifier.size(64.dp, 132.dp)) {
+    val angle = if (motionAllowed() && !RecorderState.recording) {
+        rememberInfiniteTransition(label = "phone").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(9_000, easing = LinearEasing)), label = "turn",
+        )
+    } else {
+        null
+    }
+    Canvas(
+        Modifier.size(64.dp, 132.dp).graphicsLayer {
+            rotationY = angle?.value ?: 0f
+            cameraDistance = 14f * density
+        },
+    ) {
         val r = CornerRadius(12.dp.toPx())
         drawRoundRect(Color(0xFF10151F), cornerRadius = r)
         val inset = 4.dp.toPx()
-        drawRoundRect(
-            Brush.linearGradient(listOf(Color(0xFF07121F), accent, Color(0xFF07121F))),
-            Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), CornerRadius(9.dp.toPx()),
-        )
-        drawCircle(Color.Black, 2.5.dp.toPx(), Offset(size.width / 2, 10.dp.toPx()))
+        val inner = Size(size.width - inset * 2, size.height - inset * 2)
+        if ((angle?.value ?: 0f) in 90f..270f) {
+            // The back of the phone, with its cameras.
+            drawRoundRect(
+                Brush.linearGradient(listOf(lerp(accent, Color.Black, 0.55f), lerp(accent, Color.Black, 0.2f))),
+                Offset(inset / 2, inset / 2), Size(size.width - inset, size.height - inset), r,
+            )
+            for (i in 0..1) {
+                val at = Offset(size.width - 18.dp.toPx(), (18 + i * 17).dp.toPx())
+                drawCircle(Color(0xFF10151F), 7.dp.toPx(), at)
+                drawCircle(accent, 3.dp.toPx(), at)
+            }
+        } else {
+            drawRoundRect(
+                Brush.linearGradient(listOf(Color(0xFF07121F), accent, Color(0xFF07121F))),
+                Offset(inset, inset), inner, CornerRadius(9.dp.toPx()),
+            )
+            drawCircle(Color.Black, 2.5.dp.toPx(), Offset(size.width / 2, 10.dp.toPx()))
+        }
     }
 }
 
@@ -176,6 +210,7 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
             }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
+        Updater.available?.let { GlowCard { UpdatePanel() } }
         TintCard(Orange) {
             Text("EXPERIMENTAL BUILD", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
             Text(

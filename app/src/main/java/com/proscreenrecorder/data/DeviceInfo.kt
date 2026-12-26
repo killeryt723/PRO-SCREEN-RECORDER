@@ -10,6 +10,9 @@ import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20
 import android.os.PowerManager
+import android.provider.Settings
+import com.proscreenrecorder.record.Orientation
+import com.proscreenrecorder.record.RecordConfig
 import java.io.File
 import android.os.Build
 import android.view.Display
@@ -40,13 +43,39 @@ data class DeviceInfo(
             }
             val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
             return DeviceInfo(
-                model = if (Build.MODEL.startsWith(maker, true)) Build.MODEL else "$maker ${Build.MODEL}",
+                model = modelName(context, maker),
                 display = "${size.x} x ${size.y}",
                 cpu = soc.ifBlank { Build.HARDWARE },
                 refresh = "${screen.refreshRate.roundToInt()} Hz",
                 // Android reports usable memory, which is a little under the advertised figure.
-                ram = String.format(Locale.US, "%.1f GB usable", memory.totalMem / 1_073_741_824.0),
+                ram = ramText(memory),
                 os = "Android ${Build.VERSION.RELEASE}",
+            )
+        }
+
+        /** The sales name when the phone reports one (Build.MODEL is often only a code). */
+        private fun modelName(context: Context, maker: String): String {
+            val code = if (Build.MODEL.startsWith(maker, true)) Build.MODEL else "$maker ${Build.MODEL}"
+            val named = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+            return if (named.isNullOrBlank() || named.equals(Build.MODEL, true)) code else "$named (${Build.MODEL})"
+        }
+
+        private fun ramText(memory: ActivityManager.MemoryInfo): String {
+            val usable = String.format(Locale.US, "%.1f GB usable", memory.totalMem / 1_073_741_824.0)
+            if (Build.VERSION.SDK_INT < 34 || memory.advertisedMem <= 0) return usable
+            return "${(memory.advertisedMem / 1_000_000_000.0).roundToInt()} GB ($usable)"
+        }
+
+        /** High bitrate and the screen's own resolution; 30 FPS keeps long games stable. */
+        fun recommended(context: Context, current: RecordConfig): RecordConfig {
+            val size = Point()
+            @Suppress("DEPRECATION")
+            context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealSize(size)
+            val short = minOf(size.x, size.y)
+            val side = listOf(720, 1080, 1440).firstOrNull { it >= short } ?: 1440
+            return current.copy(
+                shortSide = side, fps = 30, mbps = if (side >= 1440) 24 else 16,
+                orientation = Orientation.SQUARE, singleApp = false,
             )
         }
 

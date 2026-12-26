@@ -28,12 +28,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 /** Moving decoration of the neon themes, taken from the owner's two web prototypes. */
 enum class Effect { NONE, NEON_HEX, NEON_EDGE }
 
-enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, DIAGONAL, DIAMONDS, NONE }
+enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, DIAGONAL, DIAMONDS, SOFT, NONE }
 
 /** A complete visual identity: background, pattern, surfaces, shape and glow. */
 data class Preset(
@@ -52,7 +53,33 @@ data class Preset(
     val shape: Shape,
     val glow: Int,
     val effect: Effect = Effect.NONE,
+    /** Soft look: pastel wallpaper, round cards, no outlines. */
+    val soft: Boolean = false,
 )
+
+enum class ThemeMode(val label: String) { THEME("Theme's own"), LIGHT("Light"), DARK("Dark"), PHONE("Follow phone") }
+
+/** The same identity in light or dark: its designed partner if it has one, otherwise derived colours. */
+fun Preset.inMode(wantDark: Boolean): Preset {
+    if (wantDark == dark) return this
+    val partner = if (id.endsWith("_light")) id.removeSuffix("_light") else "${id}_light"
+    Presets.firstOrNull { it.id == partner || (soft && it.soft && it.id != id) }?.let { return it }
+    return if (wantDark) {
+        val base = lerp(Color(0xFF0D0F17), primary, 0.08f)
+        copy(
+            dark = true, backgroundTop = base, backgroundBottom = lerp(Color(0xFF141826), primary, 0.14f),
+            surface = lerp(Color(0xFF1B1F2E), primary, 0.10f), primary = lerp(primary, Color.White, 0.45f),
+            text = Color(0xFFF1F2FA), muted = Color(0xFFAEB3C9), onPrimary = Color(0xFF0C0E16),
+        )
+    } else {
+        copy(
+            dark = false, backgroundTop = lerp(Color(0xFFF7F8FC), primary, 0.05f),
+            backgroundBottom = lerp(Color(0xFFE9ECF5), primary, 0.10f), surface = Color(0xF2FFFFFF),
+            primary = lerp(primary, Color.Black, 0.45f), text = Color(0xFF151A2B), muted = Color(0xFF555D74),
+            onPrimary = Color.White,
+        )
+    }
+}
 
 val Presets = listOf(
     Preset("arctic", "Arctic Neon", false, Color(0xFFEDF5FB), Color(0xFFD9ECFA), Color(0xE6FFFFFF),
@@ -91,6 +118,12 @@ val Presets = listOf(
     Preset("neonedge_light", "Neon Edge Light", false, Color(0xFFECEEF2), Color(0xFFECEEF2), Color(0xFFECEEF2),
         Color(0xFF0A6FB8), Color(0xFF00C8FF), Color(0xFF1B2033), Color(0xFF555D72), Color.White,
         Pattern.NONE, RoundedCornerShape(24.dp), 6, Effect.NEON_EDGE),
+    Preset("soft", "Soft Cloud", false, Color(0xFFF6F1FA), Color(0xFFEAF3FB), Color(0xF7FFFFFF),
+        Color(0xFF6C63C7), Color(0xFFF3A8C4), Color(0xFF2B2A40), Color(0xFF66647F), Color.White,
+        Pattern.SOFT, RoundedCornerShape(30.dp), 5, soft = true),
+    Preset("softnight", "Soft Night", true, Color(0xFF1B1C2B), Color(0xFF222338), Color(0xF72A2C42),
+        Color(0xFFB9B2F5), Color(0xFFE79BB9), Color(0xFFF0EFFA), Color(0xFFB4B3CC), Color(0xFF1D1C33),
+        Pattern.SOFT, RoundedCornerShape(30.dp), 5, soft = true),
 )
 
 val LocalPreset = staticCompositionLocalOf { Presets[0] }
@@ -130,11 +163,27 @@ fun ThemedBackground(content: @Composable () -> Unit) {
                     size.width * 0.9f, at,
                 )
             }
-            if (p.effect == Effect.NONE) drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
+            if (p.soft) drawSoftWallpaper(p)
+            else if (p.effect == Effect.NONE) drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
         }
         if (p.effect == Effect.NEON_HEX) DriftingHexagons(p.primary.copy(alpha = 0.16f))
         content()
         if (p.effect == Effect.NEON_EDGE) EdgeLights(p.secondary)
+    }
+}
+
+/** Large pastel clouds that fade into each other. */
+private fun DrawScope.drawSoftWallpaper(p: Preset) {
+    val w = size.width
+    val h = size.height
+    val strength = if (p.dark) 0.22f else 0.45f
+    listOf(
+        Triple(Offset(w * 0.1f, h * 0.08f), w * 0.75f, p.secondary),
+        Triple(Offset(w * 0.95f, h * 0.35f), w * 0.65f, p.primary),
+        Triple(Offset(w * 0.15f, h * 0.66f), w * 0.70f, Color(0xFF8FD8C8)),
+        Triple(Offset(w * 0.85f, h * 0.93f), w * 0.80f, Color(0xFFFFC9A3)),
+    ).forEach { (at, radius, colour) ->
+        drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = strength), Color.Transparent), at, radius), radius, at)
     }
 }
 
@@ -164,7 +213,7 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
     }
     val h = step / 2
     when (pattern) {
-        Pattern.NONE -> Unit
+        Pattern.NONE, Pattern.SOFT -> Unit
         Pattern.HEX -> cells { x, y, row ->
             val cx = x + if (row % 2 == 0) 0f else h
             polygon(listOf(
@@ -211,6 +260,17 @@ fun GlowCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     val p = LocalPreset.current
     if (p.effect != Effect.NONE) {
         NeonCard(modifier, p, content)
+        return
+    }
+    if (p.soft) {
+        Column(
+            modifier.fillMaxWidth()
+                .shadow(p.glow.dp, p.shape, ambientColor = p.primary, spotColor = p.primary)
+                .clip(p.shape)
+                .background(p.surface.compositeOnTop(p.backgroundTop))
+                .padding(20.dp),
+            content = content,
+        )
         return
     }
     Column(
