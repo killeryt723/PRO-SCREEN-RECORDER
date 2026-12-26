@@ -1,7 +1,10 @@
 package com.proscreenrecorder.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -72,23 +75,94 @@ private fun Heading(text: String) = Text(text, fontWeight = FontWeight.SemiBold,
 @Composable
 private fun Muted(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+private enum class LibrarySort(val label: String) {
+    NEWEST("Newest"),
+    OLDEST("Oldest"),
+    LARGEST("Largest"),
+    LONGEST("Longest"),
+}
+
+private enum class LibraryFilter(val label: String) {
+    ALL("All"),
+    IN_APP("Saved in App"),
+    GALLERY("Gallery"),
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(onPlay: (Uri) -> Unit) {
     val context = LocalContext.current
     val library = remember { Library(context.applicationContext) }
     var items by remember { mutableStateOf<List<Recording>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(LibrarySort.NEWEST) }
+    var filter by remember { mutableStateOf(LibraryFilter.ALL) }
     var delete by remember { mutableStateOf<Recording?>(null) }
     var rename by remember { mutableStateOf<Recording?>(null) }
     var move by remember { mutableStateOf<Recording?>(null) }
     LaunchedEffect(LibraryOps.version, RecorderState.saving, RecorderState.recording) {
         items = withContext(Dispatchers.IO) { library.list() }
     }
+    val visible = remember(items, query, sort, filter) {
+        val q = query.trim()
+        items.orEmpty()
+            .filter { r ->
+                (q.isEmpty() || r.name.contains(q, ignoreCase = true)) && when (filter) {
+                    LibraryFilter.ALL -> true
+                    LibraryFilter.IN_APP -> r.savedInApp
+                    LibraryFilter.GALLERY -> !r.savedInApp
+                }
+            }
+            .let { list ->
+                when (sort) {
+                    LibrarySort.NEWEST -> list.sortedByDescending { it.modified }
+                    LibrarySort.OLDEST -> list.sortedBy { it.modified }
+                    LibrarySort.LARGEST -> list.sortedByDescending { it.sizeBytes }
+                    LibrarySort.LONGEST -> list.sortedByDescending { it.durationMs }
+                }
+            }
+    }
     val idle = LibraryOps.busy == null
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Text("Videos", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
         LibraryOps.message?.let { item { Muted(it) } }
-        if (items?.isEmpty() == true) item { GlowCard { Text("No recordings yet.") } }
-        items(items.orEmpty(), key = { it.key }) { r ->
+        if (!items.isNullOrEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search recordings…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LibraryFilter.entries.forEach { option ->
+                            FilterChip(
+                                selected = filter == option,
+                                onClick = { filter = option },
+                                label = { Text(option.label) },
+                            )
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LibrarySort.entries.forEach { option ->
+                            FilterChip(
+                                selected = sort == option,
+                                onClick = { sort = option },
+                                label = { Text(option.label) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (items?.isEmpty() == true) {
+            item { GlowCard { Text("No recordings yet.") } }
+        } else if (items != null && visible.isEmpty()) {
+            item { GlowCard { Text("No matching recordings.") } }
+        }
+        items(visible, key = { it.key }) { r ->
             GlowCard {
                 Row {
                     r.thumbnail?.let { Image(it.asImageBitmap(), null, Modifier.size(72.dp)) }
