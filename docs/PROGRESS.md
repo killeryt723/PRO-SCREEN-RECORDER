@@ -1,5 +1,20 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 26 December 2026, v0.4.0-test.3
+
+**Latest experimental pre-release:**
+[v0.4.0-test.3](https://github.com/killeryt723/PRO-SCREEN-RECORDER/releases/tag/v0.4.0-test.3).
+**Stable release readiness: not ready.**
+
+- Videos library: rename, play, share, Save in App (green when saved), confirmed delete.
+- One recording is one file: Gallery after recording; "Save in App" moves it to app-private storage
+  (copy, SHA-256 verify, delete source); it can be moved back. Uninstalling deletes app-saved videos.
+- Run 51878187400: passed. Emulator checks cover install over the previous build, save, move back,
+  rename, cancelled and confirmed delete. **Play and Share are not automatically tested.**
+  Known failure: rotation session C, one 0.1 s audio gap.
+- Physical-phone verification of the Auto shape and the library: **pending**.
+- Next: motion design and themes (reference files not received), then admin app, updates, backend.
+
 ## 26 December 2026, v0.4.0-test.2
 
 **Latest experimental pre-release:**
