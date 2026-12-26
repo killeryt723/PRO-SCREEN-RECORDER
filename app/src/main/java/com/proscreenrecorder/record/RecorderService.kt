@@ -130,7 +130,8 @@ class RecorderService : Service() {
                 override fun onStop() = if (pending != null) cancelCountdown() else finish()
             }, main)
 
-            if (config.orientation == Orientation.AUTO) {
+            val immediate = intent.getBooleanExtra(EXTRA_IMMEDIATE, false)
+            if (config.orientation == Orientation.AUTO && !immediate) {
                 waitForShape(p, config, note)
             } else {
                 record(p, config, note)
@@ -297,6 +298,7 @@ class RecorderService : Service() {
         const val NOW = "now"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
+        const val EXTRA_IMMEDIATE = "immediate"
         private const val CHANNEL = "recording"
         private const val ID = 1
         private const val WAIT_MS = 30_000L

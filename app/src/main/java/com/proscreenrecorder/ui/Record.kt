@@ -1,6 +1,9 @@
 package com.proscreenrecorder.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.proscreenrecorder.R
 import com.proscreenrecorder.record.AudioMode
+import com.proscreenrecorder.record.FloatingControlsService
+import com.proscreenrecorder.record.FloatingState
 import com.proscreenrecorder.record.Orientation
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderState
@@ -115,6 +120,47 @@ fun RecordScreen(
                 }
             }
         }
+        val context = LocalContext.current
+        GlowCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Floating bubble", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Open your game or app first, then tap ● REC on the bubble for full-screen capture.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (!Settings.canDrawOverlays(context)) {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}"),
+                                ),
+                            )
+                        } else if (FloatingState.active) {
+                            FloatingControlsService.stop(context)
+                        } else {
+                            FloatingControlsService.start(context)
+                        }
+                    },
+                ) {
+                    Text(
+                        when {
+                            !Settings.canDrawOverlays(context) -> "Allow"
+                            FloatingState.active -> "Hide"
+                            else -> "Show"
+                        },
+                    )
+                }
+            }
+        }
         RecorderState.message?.let { GlowCard { Text(it) } }
         if (!RecorderState.recording) {
             GlowCard {
@@ -128,7 +174,6 @@ fun RecordScreen(
             GlowCard {
                 Text("Quality", fontWeight = FontWeight.Bold)
                 QualityOptions(config, onConfig)
-                val context = LocalContext.current
                 val minutes = Limits.minutes(
                     Library(context).freeBytes(), config.mbps, config.audio != AudioMode.NONE,
                 )

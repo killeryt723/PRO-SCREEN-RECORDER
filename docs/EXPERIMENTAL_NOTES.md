@@ -1,8 +1,8 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
-**Changes since 0.4.0-test.5**
-- Videos library: added search bar, storage filter (All / Saved in App / Gallery), and sort options (Newest / Oldest / Largest / Longest).
-- Includes all v0.4.0-test.5 fixes (Auto waits for landscape, opening animation, 4 Neon themes, elastic pull).
+**Changes since 0.4.0-test.6**
+- Added Floating Bubble controls (Record tab > Floating bubble): open your game or vertical app first, then tap `● REC` on the floating bubble so the recording locks directly to that screen's full orientation (full-frame landscape for games, full-frame portrait for vertical apps, no black bars).
+- Includes Videos library search, storage filter, and sort options.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
