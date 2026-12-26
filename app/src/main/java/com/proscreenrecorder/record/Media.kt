@@ -130,8 +130,8 @@ object VideoSize {
             Orientation.AUTO -> screen to shortSide
             Orientation.LANDSCAPE -> Size(long, short) to shortSide
             Orientation.PORTRAIT -> Size(short, long) to shortSide
-            // A larger side keeps both orientations reasonably sharp.
-            Orientation.SQUARE -> Size(long, long) to shortSide * 4 / 3
+            // As wide and tall as the screen's long side, so both orientations keep every pixel.
+            Orientation.SQUARE -> Size(long, long) to (long.toLong() * minOf(shortSide, short) / short).toInt()
         }
     }
 

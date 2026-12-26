@@ -24,8 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.proscreenrecorder.record.Limits
+import com.proscreenrecorder.data.DeviceInfo
 import com.proscreenrecorder.data.Library
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
@@ -122,6 +125,7 @@ fun RecordScreen(
         }
         val context = LocalContext.current
         GlowCard {
+            var faint by remember { mutableStateOf(FloatingState.faintWhileRecording(context)) }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -160,9 +164,23 @@ fun RecordScreen(
                     )
                 }
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Faint button while recording")
+                    Text(
+                        if (faint) "It shows faintly. In a full-screen recording it is also in the video; " +
+                            "when you record a single app it is not."
+                        else "Off: the button hides while recording, so it is not in the video. " +
+                            "Pause or stop from the notification.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(faint, { faint = it; FloatingState.setFaintWhileRecording(context, it) })
+            }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
         if (!RecorderState.recording) {
+            RecommendedCard(config, onConfig)
             GlowCard {
                 Text("Capture mode", fontWeight = FontWeight.Bold)
                 CaptureOptions(config, onConfig)
@@ -204,8 +222,8 @@ fun CaptureOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
     Text(
         "Auto: after Start, open your game. Recording begins when the screen turns landscape; " +
             "for portrait tap Record now in the notification, or wait 30 seconds. A video keeps one " +
-            "shape: if the screen turns later, that part is fitted with black bars. For games you can " +
-            "also just choose Landscape.",
+            "shape: if the screen turns later, that part is fitted with black bars. For games use " +
+            "Sharp gaming: a square video that keeps full sharpness in portrait and landscape.",
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -248,6 +266,28 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { option ->
             FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
+        }
+    }
+}
+
+/** Settings chosen from what this phone's screen and encoder can do. */
+@Composable
+fun RecommendedCard(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
+    val context = LocalContext.current
+    val device = remember { DeviceInfo.read(context) }
+    val best = remember(config) { DeviceInfo.recommended(context, config) }
+    GlowCard {
+        Text("Recommended for ${device.model}", fontWeight = FontWeight.Bold)
+        Text(
+            "${best.orientation.label} · up to ${best.shortSide}p · ${best.fps} FPS · ${best.mbps} Mbps. " +
+                "A game keeps the screen's full sharpness even if you start in portrait. " +
+                "The video is square: crop it to 16:9 when editing a game.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (best == config) {
+            Text("In use", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        } else {
+            OutlinedButton(onClick = { onConfig(best) }) { Text("Use recommended") }
         }
     }
 }

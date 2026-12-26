@@ -498,6 +498,66 @@ def library():
 
 
 library()
+
+
+def sharp_and_bubble():
+    """Sharp gaming mode across rotation, with the floating button on screen before recording."""
+    rotate(PORTRAIT)
+    shell("wm size 720x1612")  # the owner's screen shape
+    shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
+    put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
+    shell(f"am force-stop {PKG}")
+    clear_recordings()
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(6)
+    tap("Show")
+    time.sleep(2)
+    shot("8_bubble_idle")
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(100)  # does the button survive the app being in the background?
+    shot("8_bubble_after_100s")
+    tap("Start recording")
+    time.sleep(3)
+    tap("Start now|Start")
+    time.sleep(4)
+    shot("8_bubble_recording")
+    rotate(LANDSCAPE)
+    time.sleep(6)
+    rotate(PORTRAIT)
+    time.sleep(3)
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    time.sleep(5)
+    tap("Stop & save")
+    time.sleep(10)
+    path = "shots/session_sharp.mp4"
+    if fetch("sharp", path):
+        size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
+                    "-of", "csv=p=0", path]).stdout.decode().strip()
+        report.append(f"sharp: {size}; landscape picture {content_box(path, 9)}\n")
+        width, height = map(int, size.split(",")[:2])
+        if width != height or width < 1440:
+            problems.append(f"sharp: canvas {size} is not a large square")
+        else:
+            report.append(f"PASS: sharp gaming mode recorded a {width}x{height} square through a rotation\n")
+    shell("wm size reset")
+
+
+sharp_and_bubble()
+# The admin app installs and opens; it needs the owner's token for anything more.
+adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
+shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
+time.sleep(5)
+report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
+# Turn animations on to film the rotating phone, and try both Soft themes.
+shell("settings put global animator_duration_scale 1")
+for theme in ["soft", "softnight"]:
+    shell(f"am force-stop {PKG}")
+    put_prefs("theme", f'<string name="id">{theme}</string>')
+    open_tab(0)
+    shot(f"9_{theme}")
+    time.sleep(2)
+    shot(f"9_{theme}_later")
+shell("settings put global animator_duration_scale 0")
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")

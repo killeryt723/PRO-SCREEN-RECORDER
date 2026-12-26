@@ -33,8 +33,6 @@ import com.proscreenrecorder.BuildConfig
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.record.RecordConfig
 
-private const val RELEASES = "https://github.com/killeryt723/PRO-SCREEN-RECORDER/releases"
-
 @Composable
 private fun Section(title: String, summary: String, open: String?, onOpen: (String?) -> Unit, body: @Composable () -> Unit) {
     val expanded = open == title
@@ -56,6 +54,8 @@ fun SettingsScreen(
     preset: Preset,
     onConfig: (RecordConfig) -> Unit,
     onPreset: (Preset) -> Unit,
+    mode: ThemeMode,
+    onMode: (ThemeMode) -> Unit,
     onDevice: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -72,7 +72,10 @@ fun SettingsScreen(
             QualityOptions(config, onConfig)
         }
         Section("Audio", config.audio.label, open, toggle) { AudioOptions(config, onConfig) }
-        Section("Appearance", preset.label, open, toggle) {
+        Section("Appearance", "${preset.label} · ${mode.label}", open, toggle) {
+            Text("Light or dark", fontWeight = FontWeight.SemiBold)
+            Chips(ThemeMode.entries, mode, { it.label }, onMode)
+            Text("Theme", fontWeight = FontWeight.SemiBold)
             Chips(Presets, preview ?: preset, { it.label }) { preview = it }
             TextButton(onClick = { onPreset(Presets[0]) }) { Text("Reset to default") }
         }
@@ -92,10 +95,7 @@ fun SettingsScreen(
             }) { Text("Manage permissions") }
         }
         Section("Updates & about", "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", open, toggle) {
-            Text("No automatic update check yet. New test builds appear on the releases page.")
-            OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES))) }) {
-                Text("Open releases page")
-            }
+            UpdatePanel()
         }
     }
     preview?.let { candidate ->

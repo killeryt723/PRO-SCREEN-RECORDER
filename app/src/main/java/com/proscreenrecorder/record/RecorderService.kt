@@ -150,6 +150,7 @@ class RecorderService : Service() {
         val r = ScreenRecorder(this, p, config, target)
         recorder = r
         val (canvas, shortSide) = VideoSize.canvas(screenSize(), config.orientation, config.shortSide)
+        FloatingState.beforeCapture?.invoke()
         val adjusted = r.start(canvas, shortSide)
         RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
         RecorderState.begin()

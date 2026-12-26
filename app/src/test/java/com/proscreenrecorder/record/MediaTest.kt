@@ -41,7 +41,8 @@ class MediaTest {
         for (screen in listOf(Size(1080, 2400), Size(2400, 1080))) {
             assertEquals(Size(2400, 1080), VideoSize.canvas(screen, Orientation.LANDSCAPE, 1080).first)
             assertEquals(Size(1080, 2400), VideoSize.canvas(screen, Orientation.PORTRAIT, 1080).first)
-            assertEquals(Size(2400, 2400) to 1440, VideoSize.canvas(screen, Orientation.SQUARE, 1080))
+            assertEquals(Size(2400, 2400) to 2400, VideoSize.canvas(screen, Orientation.SQUARE, 1080))
+            assertEquals(Size(2400, 2400) to 1600, VideoSize.canvas(screen, Orientation.SQUARE, 720))
         }
     }
 

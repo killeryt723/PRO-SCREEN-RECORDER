@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ProScreenRecorder"
-include(":app")
+include(":app", ":admin")

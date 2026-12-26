@@ -32,6 +32,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -60,6 +61,9 @@ import com.proscreenrecorder.ui.PlayerScreen
 import com.proscreenrecorder.ui.Presets
 import com.proscreenrecorder.ui.SettingsScreen
 import com.proscreenrecorder.ui.ThemedBackground
+import com.proscreenrecorder.ui.ThemeMode
+import com.proscreenrecorder.ui.inMode
+import com.proscreenrecorder.update.Updater
 
 class MainActivity : ComponentActivity() {
     private var testTone: AudioTrack? = null // held so it is not garbage collected
@@ -97,6 +101,17 @@ class MainActivity : ComponentActivity() {
             mutableStateOf(Presets.firstOrNull { it.id == prefs.getString("id", null) } ?: Presets[0])
         }
         var config by remember { mutableStateOf(RecordConfig.load(context)) }
+        var mode by remember {
+            mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: ThemeMode.THEME)
+        }
+        val systemDark = isSystemInDarkTheme()
+        val shown = when (mode) {
+            ThemeMode.THEME -> preset
+            ThemeMode.LIGHT -> preset.inMode(false)
+            ThemeMode.DARK -> preset.inMode(true)
+            ThemeMode.PHONE -> preset.inMode(systemDark)
+        }
+        LaunchedEffect(Unit) { Updater.checkDaily(context) }
         // Debug builds accept a start tab so CI can screenshot each screen.
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
         var tab by rememberSaveable { mutableStateOf(first) }
@@ -150,8 +165,8 @@ class MainActivity : ComponentActivity() {
 
         SideEffect {
             WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = !preset.dark && !splash
-                isAppearanceLightNavigationBars = !preset.dark && !splash
+                isAppearanceLightStatusBars = !shown.dark && !splash
+                isAppearanceLightNavigationBars = !shown.dark && !splash
             }
         }
 
@@ -164,11 +179,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        AppTheme(preset) {
+        AppTheme(shown) {
             CompositionLocalProvider(LocalOverscrollFactory provides null) { ThemedBackground {
                 Scaffold(
                     containerColor = Color.Transparent,
-                    contentColor = preset.text,
+                    contentColor = shown.text,
                     bottomBar = { BottomBar(tab) { tab = it; playing = null } },
                 ) { padding ->
                     Box(Modifier.padding(padding).clipToBounds().bounce()) {
@@ -195,6 +210,8 @@ class MainActivity : ComponentActivity() {
                                     config, preset,
                                     onConfig = ::update,
                                     onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
+                                    mode = mode,
+                                    onMode = { mode = it; prefs.edit().putString("mode", it.name).apply() },
                                     onDevice = { tab = 3 },
                                 )
                             }
