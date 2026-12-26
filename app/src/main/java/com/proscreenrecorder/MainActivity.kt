@@ -1,5 +1,6 @@
 package com.proscreenrecorder
 
+import android.content.Intent
 import android.Manifest
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -68,9 +69,19 @@ import com.proscreenrecorder.update.Updater
 class MainActivity : ComponentActivity() {
     private var testTone: AudioTrack? = null // held so it is not garbage collected
 
+    /** A tab the floating button asked for. */
+    private var requestedTab by mutableStateOf<Int?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasExtra(EXTRA_OPEN)) requestedTab = intent.getIntExtra(EXTRA_OPEN, 0)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null && intent.hasExtra(EXTRA_OPEN)) requestedTab = intent.getIntExtra(EXTRA_OPEN, 0)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("tone", false)) playTestTone()
         setContent { App() }
     }
@@ -116,10 +127,17 @@ class MainActivity : ComponentActivity() {
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
         var tab by rememberSaveable { mutableStateOf(first) }
         var playing by remember { mutableStateOf<Uri?>(null) }
+        LaunchedEffect(requestedTab) {
+            requestedTab?.let {
+                tab = it
+                playing = null
+                requestedTab = null
+            }
+        }
         // Opening animation on a fresh start only; CI's direct-to-tab starts skip it.
         val motion = motionAllowed()
         var splash by rememberSaveable {
-            mutableStateOf(motion && !RecorderState.recording && !(BuildConfig.DEBUG && intent.hasExtra("tab")))
+            mutableStateOf(motion && !RecorderState.recording && !(BuildConfig.DEBUG && intent.hasExtra("tab")) && !intent.hasExtra(EXTRA_OPEN))
         }
 
         fun update(value: RecordConfig) {
@@ -222,5 +240,9 @@ class MainActivity : ComponentActivity() {
         }
         if (splash) Splash { splash = false }
         if (flash) Box(Modifier.fillMaxSize().background(Color.Magenta))
+    }
+
+    companion object {
+        const val EXTRA_OPEN = "open"
     }
 }

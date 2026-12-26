@@ -6,6 +6,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -18,42 +20,89 @@ import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.LinearLayout
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.proscreenrecorder.CapturePromptActivity
+import com.proscreenrecorder.MainActivity
 import com.proscreenrecorder.R
 import kotlin.math.abs
+import kotlin.math.hypot
 
 object FloatingState {
     var active by mutableStateOf(false)
 
-    /** Lets the bubble get out of the picture just before the first frame is captured. */
+    /** Lets the bubble get out of the way just before the first frame is captured. */
     var beforeCapture: (() -> Unit)? = null
 
-    fun faintWhileRecording(context: Context) =
-        context.getSharedPreferences("bubble", Context.MODE_PRIVATE).getBoolean("faint", false)
+    /** Set while recording: grabs the current picture of the session. */
+    var screenshot: (((Bitmap?) -> Unit) -> Unit)? = null
 
-    fun setFaintWhileRecording(context: Context, value: Boolean) =
-        context.getSharedPreferences("bubble", Context.MODE_PRIVATE).edit().putBoolean("faint", value).apply()
+    private fun prefs(context: Context) = context.getSharedPreferences("bubble", Context.MODE_PRIVATE)
+
+    fun hideWhileRecording(context: Context) = prefs(context).getBoolean("hide", false)
+
+    fun setHideWhileRecording(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean("hide", value).apply()
+}
+
+/** An overlay window placed in whole-screen coordinates. */
+internal fun overlayParams(width: Int, height: Int, x: Int = 0, y: Int = 0) = WindowManager.LayoutParams(
+    width, height, x, y,
+    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+    PixelFormat.TRANSLUCENT,
+).apply {
+    gravity = Gravity.TOP or Gravity.START
+    if (Build.VERSION.SDK_INT >= 28) {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+}
+
+internal fun circle(color: Int) = GradientDrawable().apply {
+    shape = GradientDrawable.OVAL
+    setColor(color)
 }
 
 /**
- * Draggable overlay pill so the user can start, pause, or stop recording directly inside a game
- * or vertical app, locking the video to that screen's exact orientation.
+ * The floating button. A tap opens a small round menu: before recording it offers record, tools,
+ * home and settings; while recording it offers pause, stop, brush and tools. It rests half
+ * hidden at the screen edge, and dragging it onto the cross closes it.
  */
 class FloatingControlsService : Service() {
     private lateinit var wm: WindowManager
-    private lateinit var params: WindowManager.LayoutParams
-    private var root: LinearLayout? = null
-    private lateinit var primaryBtn: TextView
-    private lateinit var secondaryBtn: TextView
-    private var iconPx = 0
     private val main = Handler(Looper.getMainLooper())
+    private var bubble: FrameLayout? = null
+    private lateinit var face: ImageView
+    private lateinit var time: TextView
+    private lateinit var params: WindowManager.LayoutParams
+    private var menu: FrameLayout? = null
+    private var menuFor = ""
+    private var closer: View? = null
+    private var brush: BrushOverlay? = null
+    private var onRight = true
+    private var resting = false
+    private var dragging = false
+    private var starting = false
 
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val screenWidth get() = resources.displayMetrics.widthPixels
+    private val screenHeight get() = resources.displayMetrics.heightPixels
+    private val accent = Color.parseColor("#FF1677F0")
+
+    private val rest = Runnable {
+        if (menu == null && !dragging) {
+            resting = true
+            refresh()
+        }
+    }
+    private val dismiss = Runnable { closeMenu() }
     private val ticker = object : Runnable {
         override fun run() {
             refresh()
@@ -63,198 +112,312 @@ class FloatingControlsService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
-            return
+            return START_NOT_STICKY
         }
-        wm = getSystemService(WindowManager::class.java)
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-        iconPx = dp(18)
-
-        val pillBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#E60B1222"))
-            cornerRadius = dp(24).toFloat()
-            setStroke(dp(1), Color.parseColor("#FF22D3EE"))
+        if (bubble == null) {
+            show()
+            main.post(ticker)
+            wake()
+            FloatingState.active = true
         }
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = pillBg
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-
-        primaryBtn = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setOnClickListener { onPrimaryClick() }
-        }
-        secondaryBtn = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.parseColor("#FF94A3B8"))
-            setPadding(dp(8), dp(4), dp(6), dp(4))
-            setOnClickListener { onSecondaryClick() }
-        }
-        container.addView(primaryBtn)
-        container.addView(secondaryBtn)
-
-        params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dp(16)
-            y = dp(140)
-        }
-
-        attachDrag(container)
-        wm.addView(container, params)
-        root = container
-        FloatingState.beforeCapture = { applyVisibility(starting = true) }
-        FloatingState.active = true
-        main.post(ticker)
+        return START_STICKY
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachDrag(view: View) {
-        val slop = (8 * resources.displayMetrics.density).toInt()
-        var startX = 0
-        var startY = 0
-        var touchX = 0f
-        var touchY = 0f
-        var dragging = false
-        val listener = View.OnTouchListener { _, event ->
+    private fun show() {
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val size = dp(SIZE)
+        params = overlayParams(size, size, screenWidth - size, screenHeight * 2 / 5)
+        face = ImageView(this)
+        time = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            gravity = Gravity.CENTER
+        }
+        val view = FrameLayout(this).apply {
+            addView(face, FrameLayout.LayoutParams(size / 2, size / 2, Gravity.CENTER))
+            addView(time, FrameLayout.LayoutParams(size, size))
+        }
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var fromX = 0
+        var fromY = 0
+        view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    touchX = event.rawX
-                    touchY = event.rawY
+                    downX = event.rawX
+                    downY = event.rawY
+                    fromX = params.x
+                    fromY = params.y
                     dragging = false
-                    false
+                    main.removeCallbacks(rest)
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - touchX).toInt()
-                    val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > slop || abs(dy) > slop) dragging = true
-                    if (dragging) {
-                        params.x = startX + dx
-                        params.y = startY + dy
-                        root?.let { wm.updateViewLayout(it, params) }
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (!dragging && hypot(dx, dy) > slop) {
+                        dragging = true
+                        resting = false
+                        closeMenu()
+                        refresh()
+                        if (!RecorderState.recording) showCloser()
                     }
-                    dragging
+                    if (dragging) {
+                        params.x = fromX + dx.toInt()
+                        params.y = (fromY + dy.toInt()).coerceIn(0, screenHeight - size)
+                        wm.updateViewLayout(view, params)
+                    }
                 }
-                MotionEvent.ACTION_UP -> dragging
-                else -> false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val drop = closer != null && abs(params.x + size / 2 - screenWidth / 2) < dp(56) &&
+                        params.y + size / 2 > screenHeight - dp(170)
+                    hideCloser()
+                    if (drop) {
+                        stopSelf()
+                        return@setOnTouchListener true
+                    }
+                    if (dragging) {
+                        onRight = params.x + size / 2 > screenWidth / 2
+                        dragging = false
+                        wake()
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        openMenu()
+                    }
+                }
             }
+            true
         }
-        view.setOnTouchListener(listener)
-        primaryBtn.setOnTouchListener { v, e -> if (listener.onTouch(v, e)) true else false }
-        secondaryBtn.setOnTouchListener { v, e -> if (listener.onTouch(v, e)) true else false }
+        view.contentDescription = "Recorder button"
+        wm.addView(view, params)
+        bubble = view
+        FloatingState.beforeCapture = {
+            starting = true
+            closeMenu()
+            resting = true
+            refresh()
+            main.postDelayed({ starting = false }, 1500)
+        }
     }
 
-    private fun TextView.show(icon: Int, tint: Int, label: String, description: String) {
-        text = label
-        setTextColor(tint)
-        contentDescription = description
-        val drawable = getDrawable(icon)?.mutate()?.apply {
-            setTint(tint)
-            setBounds(0, 0, iconPx, iconPx)
-        }
-        setCompoundDrawables(drawable, null, null, null)
-        compoundDrawablePadding = if (label.isEmpty()) 0 else iconPx / 3
-    }
-
-    /**
-     * Anything drawn on the screen is part of a full-screen recording, so the bubble goes away
-     * while recording. The owner can instead keep it faint; the notification always has controls,
-     * and without permission to show it the bubble stays faint so there is still a way to stop.
-     */
-    private fun applyVisibility(starting: Boolean = false) {
-        val view = root ?: return
-        val capturing = starting || RecorderState.recording
-        val noNotification = Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        val faint = FloatingState.faintWhileRecording(this) || noNotification
-        view.visibility = if (capturing && !faint) View.GONE else View.VISIBLE
-        view.alpha = if (capturing) 0.35f else 1f
+    private fun wake() {
+        resting = false
+        main.removeCallbacks(rest)
+        main.postDelayed(rest, 3000)
+        refresh()
     }
 
     private fun refresh() {
-        applyVisibility()
-        val cyan = Color.parseColor("#FF22D3EE")
-        val red = Color.parseColor("#FFE5484D")
-        val grey = Color.parseColor("#FF94A3B8")
-        when {
-            RecorderState.saving -> {
-                primaryBtn.show(R.drawable.ic_check, cyan, "Saving", "Saving")
-                secondaryBtn.visibility = View.GONE
-            }
-            RecorderState.recording -> {
-                val time = DateUtils.formatElapsedTime(RecorderState.elapsedMs() / 1000)
-                if (RecorderState.paused) {
-                    primaryBtn.show(R.drawable.ic_play, cyan, time, "Resume recording")
-                } else {
-                    primaryBtn.show(R.drawable.ic_pause, cyan, time, "Pause recording")
-                }
-                secondaryBtn.show(R.drawable.ic_stop, red, "", "Stop recording")
-                secondaryBtn.visibility = View.VISIBLE
-            }
-            else -> {
-                val waiting = RecorderState.waiting
-                primaryBtn.show(R.drawable.ic_record, if (waiting) cyan else red, if (waiting) "Start" else "REC", "Start recording")
-                secondaryBtn.show(R.drawable.ic_close, grey, "", "Close bubble")
-                secondaryBtn.visibility = View.VISIBLE
+        val view = bubble ?: return
+        val recording = RecorderState.recording || starting
+        if (!RecorderState.recording) closeBrush()
+        if (menu != null && menuFor != menuKind()) closeMenu()
+
+        // Without permission for the notification the button is the only way to stop, so keep it.
+        val noNotification = Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val hidden = recording && FloatingState.hideWhileRecording(this) && !noNotification
+        view.visibility = if (hidden || menu != null) View.INVISIBLE else View.VISIBLE
+
+        if (recording && !resting) {
+            view.background = circle(Color.parseColor("#E6222426"))
+            face.visibility = View.GONE
+            time.visibility = View.VISIBLE
+            time.text = DateUtils.formatElapsedTime(RecorderState.elapsedMs() / 1000)
+        } else {
+            view.background = circle(if (recording) Color.parseColor("#FF808489") else accent)
+            face.visibility = View.VISIBLE
+            time.visibility = View.GONE
+            face.setImageResource(if (recording) R.drawable.ic_record else R.drawable.ic_video)
+            face.setColorFilter(if (recording) Color.parseColor("#FFFF8A8A") else Color.WHITE)
+        }
+        view.alpha = if (resting) 0.55f else 1f
+        if (!dragging) {
+            val size = dp(SIZE)
+            val tuck = if (resting) size / 2 else 0
+            val x = if (onRight) screenWidth - size + tuck else -tuck
+            val y = params.y.coerceIn(0, screenHeight - size)
+            if (x != params.x || y != params.y) {
+                params.x = x
+                params.y = y
+                wm.updateViewLayout(view, params)
             }
         }
     }
 
-    private fun onPrimaryClick() {
-        when {
-            RecorderState.saving -> Unit
-            RecorderState.recording -> {
-                val action = if (RecorderState.paused) RecorderService.RESUME else RecorderService.PAUSE
-                startService(RecorderService.intent(this, action))
-            }
-            RecorderState.waiting -> startService(RecorderService.intent(this, RecorderService.NOW))
-            else -> startActivity(
-                Intent(this, CapturePromptActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    private fun menuKind() = if (RecorderState.recording) "rec ${RecorderState.paused}" else "idle"
+
+    private class Item(val icon: Int, val label: String, val tint: Int, val action: () -> Unit)
+
+    private fun items(): List<Item> {
+        val orange = Color.parseColor("#FF1677F0")
+        val red = Color.parseColor("#FFE5343F")
+        if (RecorderState.recording) {
+            val paused = RecorderState.paused
+            return listOf(
+                Item(if (paused) R.drawable.ic_play else R.drawable.ic_pause, if (paused) "Resume" else "Pause", red) {
+                    send(if (paused) RecorderService.RESUME else RecorderService.PAUSE)
+                },
+                Item(R.drawable.ic_stop, "Stop", red) { send(RecorderService.STOP) },
+                Item(R.drawable.ic_brush, "Brush", orange) { openBrush() },
+                Item(R.drawable.ic_menu_tools, "Tools", orange) { openApp(3) },
             )
         }
+        return listOf(
+            Item(R.drawable.ic_record, "Record", red) {
+                if (RecorderState.waiting) {
+                    send(RecorderService.NOW)
+                } else if (!RecorderState.saving) {
+                    startActivity(Intent(this, CapturePromptActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
+            Item(R.drawable.ic_menu_tools, "Tools", orange) { openApp(3) },
+            Item(R.drawable.ic_home, "Home", orange) { openApp(0) },
+            Item(R.drawable.ic_settings, "Settings", orange) { openApp(4) },
+        )
     }
 
-    private fun onSecondaryClick() {
-        when {
-            RecorderState.recording || RecorderState.waiting ->
-                startService(RecorderService.intent(this, RecorderService.STOP))
-            else -> stopSelf()
+    private fun send(action: String) {
+        startService(RecorderService.intent(this, action))
+    }
+
+    private fun openApp(tab: Int) {
+        startActivity(
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, tab)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+    }
+
+    /** Four round buttons on an arc around a cross, on the side away from the screen edge. */
+    private fun openMenu() {
+        closeMenu()
+        val recording = RecorderState.recording
+        val radius = dp(68)
+        val item = dp(46)
+        val cx = if (onRight) screenWidth - dp(34) else dp(34)
+        val cy = (params.y + dp(SIZE) / 2).coerceIn(radius + item, screenHeight - radius - item)
+        val side = if (onRight) -1 else 1
+        val layer = FrameLayout(this)
+        if (!recording) layer.setBackgroundColor(Color.parseColor("#80000000"))
+        layer.setOnClickListener { closeMenu() }
+
+        fun place(view: View, x: Int, y: Int) = layer.addView(
+            view,
+            FrameLayout.LayoutParams(item, item).apply {
+                leftMargin = x - item / 2
+                topMargin = y - item / 2
+            },
+        )
+
+        val centre = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(if (recording) Color.WHITE else Color.WHITE)
+            textSize = if (recording) 11f else 20f
+            text = if (recording) DateUtils.formatElapsedTime(RecorderState.elapsedMs() / 1000) else "\u2715"
+            if (recording) background = circle(Color.parseColor("#E6222426"))
+            contentDescription = "Close menu"
+            setOnClickListener { closeMenu() }
         }
+        place(centre, cx, cy)
+        val spots = listOf(0.0 to -1.0, 0.87 to -0.5, 0.87 to 0.5, 0.0 to 1.0)
+        items().zip(spots).forEach { (entry, spot) ->
+            val button = ImageView(this).apply {
+                setImageResource(entry.icon)
+                setColorFilter(entry.tint)
+                setPadding(item / 4, item / 4, item / 4, item / 4)
+                background = circle(Color.WHITE)
+                elevation = dp(4).toFloat()
+                contentDescription = entry.label
+                setOnClickListener {
+                    closeMenu()
+                    entry.action()
+                }
+            }
+            place(button, cx + side * (spot.first * radius).toInt(), cy + (spot.second * radius).toInt())
+        }
+        menu = layer
+        menuFor = menuKind()
+        wm.addView(layer, overlayParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
+        main.removeCallbacks(rest)
+        main.postDelayed(dismiss, 5000)
+        refresh()
+    }
+
+    private fun closeMenu() {
+        val open = menu ?: return
+        menu = null
+        main.removeCallbacks(dismiss)
+        runCatching { wm.removeViewImmediate(open) }
+        wake()
+    }
+
+    private fun showCloser() {
+        if (closer != null) return
+        val size = dp(56)
+        val view = TextView(this).apply {
+            text = "\u2715"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = circle(Color.parseColor("#CC222426"))
+        }
+        wm.addView(view, overlayParams(size, size, (screenWidth - size) / 2, screenHeight - dp(150)))
+        closer = view
+    }
+
+    private fun hideCloser() {
+        closer?.let { runCatching { wm.removeView(it) } }
+        closer = null
+    }
+
+    private fun openBrush() {
+        if (brush == null) {
+            brush = BrushOverlay(this, wm, bubbleVisible = { show -> bubble?.alpha = if (show) 0.55f else 0f }) {
+                brush = null
+            }
+        }
+    }
+
+    private fun closeBrush() {
+        brush?.close()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        closeMenu()
+        brush?.rotated()
+        refresh()
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(ticker)
+        main.removeCallbacksAndMessages(null)
         FloatingState.beforeCapture = null
-        root?.let { runCatching { wm.removeView(it) } }
-        root = null
+        closeBrush()
+        closeMenu()
+        hideCloser()
+        bubble?.let { runCatching { wm.removeView(it) } }
+        bubble = null
         FloatingState.active = false
         super.onDestroy()
     }
 
     companion object {
+        private const val ACTION_STOP = "stop_floating"
+        private const val SIZE = 52
+
         fun start(context: Context) {
             context.startService(Intent(context, FloatingControlsService::class.java))
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, FloatingControlsService::class.java))
+            context.startService(Intent(context, FloatingControlsService::class.java).setAction(ACTION_STOP))
         }
     }
 }

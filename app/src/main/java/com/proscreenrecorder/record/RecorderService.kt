@@ -154,6 +154,7 @@ class RecorderService : Service() {
         val adjusted = r.start(canvas, shortSide)
         RecorderState.message = listOfNotNull(note, adjusted).joinToString("\n").ifEmpty { null }
         RecorderState.begin()
+        FloatingState.screenshot = { done -> r.screenshot(screenSize(), main, done) }
         notifyState()
         main.postDelayed(watchdog, 2_000)
     }
@@ -231,6 +232,7 @@ class RecorderService : Service() {
         val r = recorder ?: return
         val target = file ?: return
         recorder = null
+        FloatingState.screenshot = null
         main.removeCallbacks(watchdog)
         RecorderState.recording = false
         RecorderState.saving = true

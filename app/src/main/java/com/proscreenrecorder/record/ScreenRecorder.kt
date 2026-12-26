@@ -1,13 +1,17 @@
 package com.proscreenrecorder.record
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.os.Bundle
+import android.os.Handler
 import android.util.Log
 import android.view.Surface
 import java.io.File
@@ -73,6 +77,45 @@ class ScreenRecorder(
         // Re-attach so a static screen still produces a fresh frame.
         display?.surface = null
         display?.surface = s.surface
+    }
+
+    /**
+     * One frame of the session for a screenshot. The same virtual display is pointed at an image
+     * for a moment and then back at the encoder, so no second capture permission is needed.
+     */
+    @Synchronized
+    fun screenshot(screen: Size, main: Handler, done: (Bitmap?) -> Unit) {
+        val s = encoding
+        val target = display
+        if (s == null || target == null) return done(null)
+        val reader = ImageReader.newInstance(s.size.width, s.size.height, PixelFormat.RGBA_8888, 2)
+        var finished = false
+        fun finish(bitmap: Bitmap?) {
+            if (finished) return
+            finished = true
+            synchronized(this) { if (encoding === s) display?.surface = s.surface }
+            reader.setOnImageAvailableListener(null, null)
+            reader.close()
+            done(bitmap)
+        }
+        reader.setOnImageAvailableListener({ source ->
+            if (finished) return@setOnImageAvailableListener
+            val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            val bitmap = runCatching {
+                val plane = image.planes[0]
+                val padded = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, image.height, Bitmap.Config.ARGB_8888)
+                padded.copyPixelsFromBuffer(plane.buffer)
+                // Leave out the black bars around a screen that does not fill the canvas.
+                val scale = minOf(image.width / screen.width.toFloat(), image.height / screen.height.toFloat())
+                val width = (screen.width * scale).toInt().coerceIn(1, image.width)
+                val height = (screen.height * scale).toInt().coerceIn(1, image.height)
+                Bitmap.createBitmap(padded, (image.width - width) / 2, (image.height - height) / 2, width, height)
+            }.getOrNull()
+            image.close()
+            finish(bitmap)
+        }, main)
+        target.surface = reader.surface
+        main.postDelayed({ finish(null) }, 1000)
     }
 
     /** Finalises the file. Returns false if nothing usable was written. */

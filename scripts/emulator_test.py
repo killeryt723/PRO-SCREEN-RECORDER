@@ -516,14 +516,29 @@ def sharp_and_bubble():
     shell("input keyevent KEYCODE_HOME")
     time.sleep(100)  # does the button survive the app being in the background?
     shot("8_bubble_after_100s")
-    # uiautomator does not see overlay windows, so look for the window and tap where the button sits.
+    # uiautomator does not see overlay windows, so look for the window and tap by position.
     windows = shell("dumpsys window windows")
-    alive = f"APPLICATION_OVERLAY" in windows
+    alive = "APPLICATION_OVERLAY" in windows
     (report if alive else problems).append("PASS: floating button still there after 100 s in the background\n"
                                            if alive else "floating button disappeared in the background")
-    density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
-    shell(f"input tap {int(72 * density)} {int(192 * density)}")
-    time.sleep(3)
+    d = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    w, h = 720, 1612
+    top = int(h * 2 / 5)
+    cx, cy = w - int(34 * d), top + int(26 * d)
+    r = int(68 * d)
+
+    def at(x, y, wait=1.0):
+        shell(f"input tap {int(x)} {int(y)}")
+        time.sleep(wait)
+
+    def open_menu():
+        at(w - int(12 * d), cy)
+
+    spots = {"top": (cx, cy - r), "upper": (cx - int(.87 * r), cy - r // 2),
+             "lower": (cx - int(.87 * r), cy + r // 2), "bottom": (cx, cy + r)}
+    open_menu()
+    shot("8_menu_idle")
+    at(*spots["top"], wait=3)  # Record
     tap("Start now|Start")
     time.sleep(4)
     shot("8_bubble_recording")
@@ -532,11 +547,59 @@ def sharp_and_bubble():
         problems.append("recording from the floating button jumped into the app instead of staying put")
     else:
         report.append("PASS: the floating button records whatever was on screen, without opening the app\n")
-    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
-    time.sleep(3)
-    time.sleep(6)
-    tap("Stop & save")
-    time.sleep(10)
+    open_menu()
+    shot("8_menu_recording")
+    at(*spots["lower"], wait=1.5)  # Brush
+    shot("8_brush")
+    # The panel: 248 dp wide window, 236 dp of buttons, 14 dp below its top edge.
+    left, panel = (w - int(248 * d)) / 2, h * 18 // 100
+
+    def brush_button(column, row):
+        at(left + (8 + 22 + 44 * column) * d, panel + (14 + 8 + 22 + 44 * row) * d)
+
+    def drag(x1, y1, x2, y2):
+        shell(f"input swipe {int(x1)} {int(y1)} {int(x2)} {int(y2)} 400")
+        time.sleep(0.5)
+
+    drag(100, 800, 400, 900)
+    brush_button(2, 0)  # rectangle
+    drag(100, 950, 400, 1150)
+    brush_button(3, 0)  # circle
+    drag(420, 950, 620, 1150)
+    brush_button(4, 0)  # arrow
+    drag(150, 1400, 500, 1220)
+    brush_button(0, 1)  # mosaic
+    drag(100, 1300, 620, 1320)
+    shot("8_brush_drawn")
+    brush_button(2, 1)  # colours
+    shot("8_brush_colours")
+    brush_button(2, 1)
+    brush_button(3, 1)  # eraser
+    drag(100, 800, 250, 850)
+    brush_button(4, 1)  # undo
+    shot("8_brush_after_undo")
+    before = shell("ls /sdcard/Pictures/ProScreenRecorder")
+    brush_button(1, 1)  # screenshot
+    time.sleep(2)
+    shot("8_brush_screenshot")
+    after = shell("ls /sdcard/Pictures/ProScreenRecorder")
+    new = [n for n in after.split() if n not in before.split()]
+    if new:
+        run(["adb", "pull", f"/sdcard/Pictures/ProScreenRecorder/{new[-1].strip()}", "shots/8_saved_screenshot.png"])
+        report.append("PASS: brush screenshot was saved\n")
+    else:
+        problems.append("brush screenshot was not saved")
+    time.sleep(5)
+    at(left + 235 * d, panel + 13 * d)  # close the brush
+    shot("8_brush_closed")
+    time.sleep(4)  # the button rests at the edge again
+    open_menu()
+    at(*spots["top"])  # Pause
+    open_menu()
+    shot("8_menu_paused")
+    at(*spots["top"], wait=3)  # Resume
+    open_menu()
+    at(*spots["upper"], wait=10)  # Stop
     path = "shots/session_sharp.mp4"
     if fetch("sharp", path):
         size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
