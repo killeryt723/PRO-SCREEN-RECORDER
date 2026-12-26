@@ -1,6 +1,9 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
 **Changes since 0.4.0-test.3**
+- Fixed: a landscape game could be recorded as a thin strip in a portrait video. Auto now waits for
+  the screen to turn landscape before it starts (portrait: tap Record now, or wait 30 seconds).
+  Turning the screen *during* a recording still gives black bars: one video has one frame size.
 - New opening animation made from the app icon (tap to skip; off if the phone removes animations).
 - Four new themes from the two prototypes: Neon Hex and Neon Edge, each dark and light
   (Settings > Appearance). App icons are unchanged. Their movement pauses while recording.
@@ -23,4 +26,4 @@
 **Installing:** update over the last test build directly. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** close and reopen the app; try the four Neon themes; pull each screen up and down.
+**Please test:** with Auto, press Start, then open your game; check the video fills the frame. Also close and reopen the app; try the four Neon themes; pull each screen up and down.

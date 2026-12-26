@@ -89,6 +89,7 @@ fun RecordScreen(
                 Text(
                     when {
                         RecorderState.saving -> "Saving…"
+                        RecorderState.waiting -> "Waiting for your game…"
                         RecorderState.paused -> "Paused"
                         RecorderState.recording -> "● Recording"
                         else -> "Ready to record"
@@ -103,6 +104,11 @@ fun RecordScreen(
                             Text(if (RecorderState.paused) "Resume" else "Pause")
                         }
                         OutlinedButton(onClick = { onControl("stop") }) { Text("Stop & save") }
+                    }
+                } else if (RecorderState.waiting) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { onControl("now") }) { Text("Record now") }
+                        OutlinedButton(onClick = { onControl("stop") }) { Text("Cancel") }
                     }
                 } else {
                     GradientButton("START RECORDING", Color(0xFFE5484D), onStart, enabled = !RecorderState.saving)
@@ -151,9 +157,10 @@ fun CaptureOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
     Text("Video shape", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
     Chips(Orientation.entries, config.orientation, { it.label }) { onConfig(config.copy(orientation = it)) }
     Text(
-        "Auto: after you press Start there are 5 seconds to open your app or game, and the video takes " +
-            "that screen's shape. One video per recording: if you rotate later, or pick a shape that " +
-            "differs from the screen, the picture is fitted with black bars.",
+        "Auto: after Start, open your game. Recording begins when the screen turns landscape; " +
+            "for portrait tap Record now in the notification, or wait 30 seconds. A video keeps one " +
+            "shape: if the screen turns later, that part is fitted with black bars. For games you can " +
+            "also just choose Landscape.",
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
