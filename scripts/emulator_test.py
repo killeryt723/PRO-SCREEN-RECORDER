@@ -607,9 +607,17 @@ def sharp_and_bubble():
     else:
         problems.append("Home in the button menu did not open the app")
     time.sleep(4)
+    def overlays():
+        """Overlay windows that belong to this app."""
+        blocks = re.split(r"\n(?=  Window #)", shell("dumpsys window windows"))
+        return [b.strip()[:300] for b in blocks if "APPLICATION_OVERLAY" in b and f"package={PKG} " in b]
+
+    shot("8_before_drag")
     drag(w - 12 * d, cy, w / 2, h - 120 * d)  # onto the cross
     time.sleep(2)
-    if "APPLICATION_OVERLAY" in shell("dumpsys window windows"):
+    shot("8_after_drag")
+    report.append(f"overlays after drag: {overlays()}\n")
+    if overlays():
         problems.append("dragging the button onto the cross did not close it")
     else:
         report.append("PASS: dragging the button onto the cross closes it\n")
