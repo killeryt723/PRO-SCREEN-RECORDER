@@ -522,7 +522,7 @@ def sharp_and_bubble():
     (report if alive else problems).append("PASS: floating button still there after 100 s in the background\n"
                                            if alive else "floating button disappeared in the background")
     density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
-    shell(f"input tap {int(64 * density)} {int(160 * density)}")
+    shell(f"input tap {int(72 * density)} {int(192 * density)}")
     time.sleep(3)
     tap("Start now|Start")
     time.sleep(4)
