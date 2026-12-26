@@ -67,7 +67,7 @@ def put_prefs(file, entries):
 film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 /sdcard/splash.mp4"])
 drag = subprocess.Popen(["adb", "shell", "input swipe 540 700 540 1900 4000"])
 PORTRAIT, LANDSCAPE = 0, 1
-report, problems, known = [updated], [], []
+report, problems, known = [], [], []
 def audio_fault(name, text):
     # Without rotation there is no excuse, so it blocks.
     (problems if name == "E" else known).append(f"{name}: {text}")
