@@ -1,5 +1,17 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 27 December 2026, floating button and brush (v0.4.0-test.8)
+
+**Stable release readiness: not ready.** Physical-phone verification: **pending**.
+
+- Built from the owner's three reference videos: round floating button with radial menus (before and
+  while recording), rest at the edge, drag to close; brush panel (pen, fading pen, rectangle, circle,
+  arrow, mosaic, colour and thickness, eraser, undo, screenshot).
+- The button is now visible while recording by default, so it appears in full-screen videos. The owner
+  can switch on "Hide button while recording".
+- Recorder encoding and audio unchanged; the only addition is a one-frame grab for brush screenshots.
+
+
 ## 26 December 2026, updates, admin app, sharp gaming (v0.4.0-test.7)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
