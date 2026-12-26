@@ -90,6 +90,7 @@ class FloatingControlsService : Service() {
     private var resting = false
     private var dragging = false
     private var starting = false
+    private var shooting = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private val screenWidth get() = resources.displayMetrics.widthPixels
@@ -238,7 +239,7 @@ class FloatingControlsService : Service() {
             face.setImageResource(if (recording) R.drawable.ic_record else R.drawable.ic_video)
             face.setColorFilter(if (recording) Color.parseColor("#FFFF8A8A") else Color.WHITE)
         }
-        view.alpha = if (resting) 0.55f else 1f
+        view.alpha = if (shooting) 0f else if (resting) 0.55f else 1f
         if (!dragging) {
             val size = dp(SIZE)
             val tuck = if (resting) size / 2 else 0
@@ -379,7 +380,10 @@ class FloatingControlsService : Service() {
 
     private fun openBrush() {
         if (brush == null) {
-            brush = BrushOverlay(this, wm, bubbleVisible = { show -> bubble?.alpha = if (show) 0.55f else 0f }) {
+            brush = BrushOverlay(this, wm, bubbleVisible = { show ->
+                shooting = !show
+                refresh()
+            }) {
                 brush = null
             }
         }

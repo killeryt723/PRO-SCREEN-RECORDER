@@ -456,6 +456,27 @@ def sharp_and_bubble():
     at(*spots["top"], wait=3)  # Resume
     open_menu()
     at(*spots["upper"], wait=10)  # Stop
+    open_menu()
+    at(*spots["lower"], wait=4)  # Home
+    if PKG in shell("dumpsys activity activities | grep -i ResumedActivity"):
+        report.append("PASS: Home in the button menu opens the app\n")
+    else:
+        problems.append("Home in the button menu did not open the app")
+    time.sleep(4)
+    def overlays():
+        """Overlay windows that belong to this app."""
+        blocks = re.split(r"\n(?=  Window #)", shell("dumpsys window windows"))
+        return [b.strip()[:300] for b in blocks if "APPLICATION_OVERLAY" in b and f"package={PKG} " in b]
+
+    shot("8_before_drag")
+    drag(w - 12 * d, cy, w / 2, h - 120 * d)  # onto the cross
+    time.sleep(2)
+    shot("8_after_drag")
+    report.append(f"overlays after drag: {overlays()}\n")
+    if overlays():
+        problems.append("dragging the button onto the cross did not close it")
+    else:
+        report.append("PASS: dragging the button onto the cross closes it\n")
     path = "shots/session_sharp.mp4"
     if fetch("sharp", path):
         size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
