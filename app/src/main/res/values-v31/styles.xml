@@ -2,5 +2,7 @@
     <style name="AppStart" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/splash</item>
         <item name="android:windowSplashScreenBackground">@color/splash</item>
+        <!-- The app draws its own opening animation; without this Android shows the icon in a white circle first. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>

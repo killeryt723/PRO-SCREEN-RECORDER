@@ -113,12 +113,13 @@ def put_prefs(file, entries):
                    input=xml.encode(), check=True)
 
 
-# Opening animation: a normal launcher start, caught part way through.
+# Opening animation: film a normal launcher start.
 shell(f"am force-stop {PKG}")
+film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 /sdcard/splash.mp4"])
+time.sleep(1)
 shell(f"am start -n {PKG}/.MainActivity")
-for i in range(1, 4):
-    time.sleep(0.4)
-    shot(f"0_splash_{i}")
+film.wait()
+adb("pull", "/sdcard/splash.mp4", "shots/0_splash.mp4")
 # The four neon themes: two frames each on Home, then back to the default.
 for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
     shell(f"am force-stop {PKG}")
