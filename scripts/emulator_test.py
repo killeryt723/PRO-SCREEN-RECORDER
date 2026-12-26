@@ -113,6 +113,8 @@ def put_prefs(file, entries):
                    input=xml.encode(), check=True)
 
 
+# The CI emulator starts with animations removed, which the app respects; turn them on to check them.
+shell("settings put global animator_duration_scale 1")
 # Opening animation: film a normal launcher start.
 shell(f"am force-stop {PKG}")
 film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 9 /sdcard/splash.mp4"])
@@ -129,6 +131,12 @@ for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
     time.sleep(1)
     shot(f"6_{theme}_later")
 shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
+shell("settings put global animator_duration_scale 0")
+# A neon theme must move when animations are on; two identical frames mean it does not.
+for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
+    with open(f"shots/6_{theme}.png", "rb") as a, open(f"shots/6_{theme}_later.png", "rb") as b:
+        if a.read() == b.read():
+            sys.exit(f"Theme {theme} did not animate")
 # Elastic scrolling: hold a downward drag at the top, and look again after letting go.
 open_tab(0)
 drag = subprocess.Popen(["adb", "shell", "input swipe 540 700 540 1900 4000"])
