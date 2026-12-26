@@ -1,5 +1,19 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 26 December 2026, v0.4.0-test.5
+
+**Latest experimental pre-release:**
+[v0.4.0-test.5](https://github.com/killeryt723/PRO-SCREEN-RECORDER/releases/tag/v0.4.0-test.5).
+**Stable release readiness: not ready.**
+
+- test.4: opening animation, four neon themes, elastic scrolling, transitions.
+- test.5: Auto shape waits for the screen to turn landscape (fix for a game recorded as a thin strip).
+  Run 51912716748 passed, including a rotation 15 s after Start and the video library checks.
+- Known failures in that run: short 0.2 s audio gaps (portrait720, session D); audio and video out of
+  step for part of the recording (rotation sessions B and C).
+- A rotation during a recording is still letterboxed. Physical-phone verification: **pending**.
+- Development is moving to Antigravity (owner's decision).
+
 ## 26 December 2026, v0.4.0-test.3
 
 **Latest experimental pre-release:**
