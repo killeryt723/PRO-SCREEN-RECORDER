@@ -301,8 +301,8 @@ class BrushOverlay(
             sheet.color = color
             for (i in 0 until swatches.childCount) swatches.getChildAt(i).scaleX = 1f
             for (i in 0 until swatches.childCount) swatches.getChildAt(i).scaleY = 1f
-            view.scaleX = 1.3f
-            view.scaleY = 1.3f
+            view.scaleX = 1.2f
+            view.scaleY = 1.2f
         }
         listOf("#FFFFFF", "#000000", "#E05240", "#F5C542", "#6AAE5C", "#4AA8F0", "#8B6BF5").forEach { hex ->
             val color = Color.parseColor(hex)
@@ -311,7 +311,7 @@ class BrushOverlay(
                 contentDescription = "Colour $hex"
                 setOnClickListener { choose(color, this) }
             }
-            swatches.addView(dot, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) })
+            swatches.addView(dot, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(5) })
         }
         val wheel = View(context).apply {
             background = GradientDrawable(
@@ -321,8 +321,8 @@ class BrushOverlay(
             contentDescription = "More colours"
             setOnClickListener { grid.visibility = if (grid.visibility == View.GONE) View.VISIBLE else View.GONE }
         }
-        swatches.addView(wheel, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) })
-        swatches.addView(button(R.drawable.ic_check, "Done", 32) { closeColors() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) })
+        swatches.addView(wheel, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(5) })
+        swatches.addView(button(R.drawable.ic_check, "Done", 28) { closeColors() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) })
 
         // Greys on the left, then nine hues from dark to pale.
         val hues = floatArrayOf(350f, 15f, 45f, 95f, 175f, 210f, 240f, 265f, 325f)

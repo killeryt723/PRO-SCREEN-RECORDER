@@ -578,11 +578,11 @@ def sharp_and_bubble():
     drag(100, 800, 250, 850)
     brush_button(4, 1)  # undo
     shot("8_brush_after_undo")
-    before = shell("ls /sdcard/Pictures/ProScreenRecorder")
+    before = shell("ls /sdcard/Pictures/ProScreenRecorder 2>/dev/null; true")
     brush_button(1, 1)  # screenshot
     time.sleep(2)
     shot("8_brush_screenshot")
-    after = shell("ls /sdcard/Pictures/ProScreenRecorder")
+    after = shell("ls /sdcard/Pictures/ProScreenRecorder 2>/dev/null; true")
     new = [n for n in after.split() if n not in before.split()]
     if new:
         run(["adb", "pull", f"/sdcard/Pictures/ProScreenRecorder/{new[-1].strip()}", "shots/8_saved_screenshot.png"])
