@@ -516,7 +516,13 @@ def sharp_and_bubble():
     shell("input keyevent KEYCODE_HOME")
     time.sleep(100)  # does the button survive the app being in the background?
     shot("8_bubble_after_100s")
-    tap("Start recording")
+    # uiautomator does not see overlay windows, so look for the window and tap where the button sits.
+    windows = shell("dumpsys window windows")
+    alive = f"APPLICATION_OVERLAY" in windows
+    (report if alive else problems).append("PASS: floating button still there after 100 s in the background\n"
+                                           if alive else "floating button disappeared in the background")
+    density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    shell(f"input tap {int(64 * density)} {int(160 * density)}")
     time.sleep(3)
     tap("Start now|Start")
     time.sleep(4)
