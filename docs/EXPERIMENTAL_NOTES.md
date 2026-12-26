@@ -14,6 +14,7 @@
   2 hours at 4 Mbps). **The 3-hour target is not met or tested.**
 - If Android kills the app or the battery dies while recording, that recording is lost.
 - Sound content of microphone modes, single app capture, games, calls and screen lock are untested.
+- Play and Share in the Videos screen are not covered by automated tests.
 - After reinstalling the app, older Gallery recordings are not listed in the app (they stay in the Gallery).
 - Right after Stop, moving a very large video to the Gallery needs as much free space again; without
   it the video stays in the app.
