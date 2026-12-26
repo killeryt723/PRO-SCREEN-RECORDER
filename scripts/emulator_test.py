@@ -106,6 +106,37 @@ tap("Appearance")
 time.sleep(2)
 shot("5_settings_themes")
 
+def put_prefs(file, entries):
+    xml = "<?xml version='1.0' encoding='utf-8'?><map>" + entries + "</map>"
+    shell(f"run-as {PKG} mkdir -p shared_prefs")
+    subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/{file}.xml'"],
+                   input=xml.encode(), check=True)
+
+
+# Opening animation: a normal launcher start, caught part way through.
+shell(f"am force-stop {PKG}")
+shell(f"am start -n {PKG}/.MainActivity")
+for i in range(1, 4):
+    time.sleep(0.4)
+    shot(f"0_splash_{i}")
+# The four neon themes: two frames each on Home, then back to the default.
+for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
+    shell(f"am force-stop {PKG}")
+    put_prefs("theme", f'<string name="id">{theme}</string>')
+    open_tab(0)
+    shot(f"6_{theme}")
+    time.sleep(1)
+    shot(f"6_{theme}_later")
+shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
+# Elastic scrolling: hold a downward drag at the top, and look again after letting go.
+open_tab(0)
+drag = subprocess.Popen(["adb", "shell", "input swipe 540 700 540 1900 4000"])
+time.sleep(3)
+shot("7_bounce_held")
+drag.wait()
+time.sleep(2)
+shot("7_bounce_released")
+
 PORTRAIT, LANDSCAPE = 0, 1
 report, problems, known = [updated], [], []
 
@@ -170,13 +201,6 @@ def packet_times(path, stream):
 def screen_is_landscape():
     header = adb("exec-out", "screencap", "-p")[16:24]
     return int.from_bytes(header[:4], "big") > int.from_bytes(header[4:], "big")
-
-
-def put_prefs(file, entries):
-    xml = "<?xml version='1.0' encoding='utf-8'?><map>" + entries + "</map>"
-    shell(f"run-as {PKG} mkdir -p shared_prefs")
-    subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/{file}.xml'"],
-                   input=xml.encode(), check=True)
 
 
 def session(name, steps, start_rotation, shape="LANDSCAPE", screen=2400):

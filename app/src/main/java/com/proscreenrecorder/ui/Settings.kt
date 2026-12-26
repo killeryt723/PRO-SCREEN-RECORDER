@@ -80,7 +80,7 @@ fun SettingsScreen(
             OutlinedButton(onClick = onDevice) { Text("Open device dashboard") }
         }
         Section("Storage", "${Formatter.formatFileSize(context, Library(context).freeBytes())} free", open, toggle) {
-            Text("Recordings are kept in the app and copied to Movies/ProScreenRecorder. Uninstalling removes the app copies.")
+            Text("New recordings are in the Gallery (Movies/ProScreenRecorder). Videos you Save in App are private to this app; uninstalling or clearing data deletes them.")
         }
         Section("Privacy & permissions", "Recordings stay on this phone", open, toggle) {
             Text("Microphone and audio capture: ${if (granted(Manifest.permission.RECORD_AUDIO)) "allowed" else "not allowed"}")

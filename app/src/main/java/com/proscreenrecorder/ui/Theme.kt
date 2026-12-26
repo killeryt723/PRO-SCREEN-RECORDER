@@ -30,7 +30,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, DIAGONAL, DIAMONDS }
+/** Moving decoration of the neon themes, taken from the owner's two web prototypes. */
+enum class Effect { NONE, NEON_HEX, NEON_EDGE }
+
+enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, DIAGONAL, DIAMONDS, NONE }
 
 /** A complete visual identity: background, pattern, surfaces, shape and glow. */
 data class Preset(
@@ -48,6 +51,7 @@ data class Preset(
     val pattern: Pattern,
     val shape: Shape,
     val glow: Int,
+    val effect: Effect = Effect.NONE,
 )
 
 val Presets = listOf(
@@ -75,6 +79,18 @@ val Presets = listOf(
     Preset("gold", "Royal Gold", false, Color(0xFFFBF8F0), Color(0xFFEFE7D3), Color(0xF2FFFDF7),
         Color(0xFF7A5C18), Color(0xFFD9BC73), Color(0xFF26231C), Color(0xFF6B6455), Color.White,
         Pattern.DIAMONDS, CutCornerShape(10.dp), 4),
+    Preset("neonhex", "Neon Hex", true, Color(0xFF07090F), Color(0xFF07090F), Color(0xFF0E1420),
+        Color(0xFF00B7FF), Color(0xFF00C8FF), Color(0xFFEAF6FF), Color(0xFF9DB1C5), Color(0xFF001320),
+        Pattern.HEX, RoundedCornerShape(24.dp), 12, Effect.NEON_HEX),
+    Preset("neonhex_light", "Neon Hex Light", false, Color(0xFFECEEF2), Color(0xFFECEEF2), Color(0xFFF3F5F9),
+        Color(0xFF0A6FB8), Color(0xFF00C8FF), Color(0xFF1B2033), Color(0xFF555D72), Color.White,
+        Pattern.HEX, RoundedCornerShape(24.dp), 8, Effect.NEON_HEX),
+    Preset("neonedge", "Neon Edge", true, Color(0xFF18191F), Color(0xFF18191F), Color(0xFF1B1C23),
+        Color(0xFF2FA8F0), Color(0xFF00C8FF), Color(0xFFECEEFA), Color(0xFFA7AABA), Color(0xFF04121E),
+        Pattern.NONE, RoundedCornerShape(24.dp), 8, Effect.NEON_EDGE),
+    Preset("neonedge_light", "Neon Edge Light", false, Color(0xFFECEEF2), Color(0xFFECEEF2), Color(0xFFECEEF2),
+        Color(0xFF0A6FB8), Color(0xFF00C8FF), Color(0xFF1B2033), Color(0xFF555D72), Color.White,
+        Pattern.NONE, RoundedCornerShape(24.dp), 6, Effect.NEON_EDGE),
 )
 
 val LocalPreset = staticCompositionLocalOf { Presets[0] }
@@ -94,7 +110,8 @@ fun AppTheme(preset: Preset, content: @Composable () -> Unit) {
         surfaceContainerHigh = solid, surfaceContainerHighest = solid,
         outline = preset.primary.copy(alpha = 0.5f),
     )
-    CompositionLocalProvider(LocalPreset provides preset) {
+    val clock = rememberMotionClock(preset.effect != Effect.NONE)
+    CompositionLocalProvider(LocalPreset provides preset, LocalMotionClock provides clock) {
         MaterialTheme(colorScheme = scheme) {
             CompositionLocalProvider(LocalContentColor provides preset.text, content = content)
         }
@@ -113,9 +130,11 @@ fun ThemedBackground(content: @Composable () -> Unit) {
                     size.width * 0.9f, at,
                 )
             }
-            drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
+            if (p.effect == Effect.NONE) drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
         }
+        if (p.effect == Effect.NEON_HEX) DriftingHexagons(p.primary.copy(alpha = 0.16f))
         content()
+        if (p.effect == Effect.NEON_EDGE) EdgeLights(p.secondary)
     }
 }
 
@@ -145,6 +164,7 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
     }
     val h = step / 2
     when (pattern) {
+        Pattern.NONE -> Unit
         Pattern.HEX -> cells { x, y, row ->
             val cx = x + if (row % 2 == 0) 0f else h
             polygon(listOf(
@@ -189,6 +209,10 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
 @Composable
 fun GlowCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPreset.current
+    if (p.effect != Effect.NONE) {
+        NeonCard(modifier, p, content)
+        return
+    }
     Column(
         modifier
             .fillMaxWidth()

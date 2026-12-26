@@ -12,7 +12,7 @@
         android:allowBackup="false"
         android:icon="@drawable/ic_app"
         android:label="Pro Screen Recorder"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/AppStart">
 
         <activity
             android:name=".MainActivity"

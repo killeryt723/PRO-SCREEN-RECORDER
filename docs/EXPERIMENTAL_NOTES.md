@@ -1,12 +1,10 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
-**Changes since 0.4.0-test.2**
-- Videos: rename (pencil beside the name), Play, Share, Save in App, Delete with confirmation.
-- A new recording is now one file, in the Gallery (Movies/ProScreenRecorder), not two copies.
-- Save in App **moves** it into the app's private storage (button turns green). It then leaves the
-  Gallery: one file cannot be in both places. **Uninstalling the app or clearing its data deletes
-  videos saved in the app.** Tap the green button to move one back.
-- Recordings made with earlier test builds show as "Saved in App" and still have their Gallery copy.
+**Changes since 0.4.0-test.3**
+- New opening animation made from the app icon (tap to skip; off if the phone removes animations).
+- Four new themes from the two prototypes: Neon Hex and Neon Edge, each dark and light
+  (Settings > Appearance). App icons are unchanged. Their movement pauses while recording.
+- Lists stretch and jump back when pulled past the top or bottom; screens slide in when you switch.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -25,4 +23,4 @@
 **Installing:** update over the last test build directly. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** record, then in Videos: rename, Save in App (check the Gallery), move it back, delete.
+**Please test:** close and reopen the app; try the four Neon themes; pull each screen up and down.

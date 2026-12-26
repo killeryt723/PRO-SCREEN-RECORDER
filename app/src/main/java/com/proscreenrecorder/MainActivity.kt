@@ -4,6 +4,19 @@ import android.Manifest
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clipToBounds
+import com.proscreenrecorder.record.RecorderState
+import com.proscreenrecorder.ui.Splash
+import com.proscreenrecorder.ui.bounce
+import com.proscreenrecorder.ui.motionAllowed
 import android.net.Uri
 import kotlin.math.PI
 import kotlinx.coroutines.delay
@@ -88,6 +101,11 @@ class MainActivity : ComponentActivity() {
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
         var tab by rememberSaveable { mutableStateOf(first) }
         var playing by remember { mutableStateOf<Uri?>(null) }
+        // Opening animation on a fresh start only; CI's direct-to-tab starts skip it.
+        val motion = motionAllowed()
+        var splash by rememberSaveable {
+            mutableStateOf(motion && !RecorderState.recording && !(BuildConfig.DEBUG && intent.hasExtra("tab")))
+        }
 
         fun update(value: RecordConfig) {
             config = value
@@ -132,8 +150,8 @@ class MainActivity : ComponentActivity() {
 
         SideEffect {
             WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = !preset.dark
-                isAppearanceLightNavigationBars = !preset.dark
+                isAppearanceLightStatusBars = !preset.dark && !splash
+                isAppearanceLightNavigationBars = !preset.dark && !splash
             }
         }
 
@@ -147,36 +165,45 @@ class MainActivity : ComponentActivity() {
         }
 
         AppTheme(preset) {
-            ThemedBackground {
+            CompositionLocalProvider(LocalOverscrollFactory provides null) { ThemedBackground {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentColor = preset.text,
                     bottomBar = { BottomBar(tab) { tab = it; playing = null } },
                 ) { padding ->
-                    Box(Modifier.padding(padding)) {
-                        val video = playing
-                        when {
-                            video != null -> {
-                                BackHandler { playing = null }
-                                PlayerScreen(video) { playing = null }
+                    Box(Modifier.padding(padding).clipToBounds().bounce()) {
+                        AnimatedContent<Any>(
+                            targetState = playing ?: tab,
+                            transitionSpec = {
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }) togetherWith
+                                    fadeOut(tween(90))
+                            },
+                            label = "screen",
+                        ) { target ->
+                            when (target) {
+                                is Uri -> {
+                                    BackHandler { playing = null }
+                                    PlayerScreen(target) { playing = null }
+                                }
+                                0 -> HomeScreen(config, { tab = 2 }, { tab = 2 }, { tab = 1 })
+                                1 -> LibraryScreen { playing = it }
+                                2 -> RecordScreen(config, ::update, ::start) { action ->
+                                    startService(RecorderService.intent(context, action))
+                                }
+                                3 -> ToolsScreen()
+                                else -> SettingsScreen(
+                                    config, preset,
+                                    onConfig = ::update,
+                                    onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
+                                    onDevice = { tab = 3 },
+                                )
                             }
-                            tab == 0 -> HomeScreen(config, { tab = 2 }, { tab = 2 }, { tab = 1 })
-                            tab == 1 -> LibraryScreen { playing = it }
-                            tab == 2 -> RecordScreen(config, ::update, ::start) { action ->
-                                startService(RecorderService.intent(context, action))
-                            }
-                            tab == 3 -> ToolsScreen()
-                            else -> SettingsScreen(
-                                config, preset,
-                                onConfig = ::update,
-                                onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
-                                onDevice = { tab = 3 },
-                            )
                         }
                     }
                 }
-            }
+            } }
         }
+        if (splash) Splash { splash = false }
         if (flash) Box(Modifier.fillMaxSize().background(Color.Magenta))
     }
 }
