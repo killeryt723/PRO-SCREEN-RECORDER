@@ -59,8 +59,14 @@ def fetch(name, path):
 
 def tap(pattern, tries=10):
     for _ in range(tries):
-        shell("uiautomator dump /sdcard/ui.xml")
-        xml = shell("cat /sdcard/ui.xml")
+        try:
+            shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+            xml = shell("cat /sdcard/ui.xml")
+        except subprocess.CalledProcessError as e:
+            # The dumper is sometimes killed on the loaded CI emulator; try again.
+            print(f"ui dump failed with status {e.returncode}, retrying")
+            time.sleep(2)
+            continue
         for node in re.findall(r"<node [^>]*>", xml):
             labels = re.findall(r' (?:text|content-desc)="([^"]+)"', node)
             if any(re.fullmatch(pattern, html.unescape(label), re.I) for label in labels):
