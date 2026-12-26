@@ -534,11 +534,7 @@ def sharp_and_bubble():
         report.append("PASS: the floating button records whatever was on screen, without opening the app\n")
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
     time.sleep(3)
-    rotate(LANDSCAPE)
     time.sleep(6)
-    turned = screen_is_landscape()
-    rotate(PORTRAIT)
-    time.sleep(3)
     tap("Stop & save")
     time.sleep(10)
     path = "shots/session_sharp.mp4"
@@ -550,18 +546,21 @@ def sharp_and_bubble():
                             path]).stdout.decode())
         boxes = [content_box(path, t) for t in range(1, int(length))]
         widest = max(boxes, default=(0, 0))
-        report.append(f"sharp: {size}; screen turned={turned}; widest picture={widest}\n")
+        report.append(f"sharp: {size}; widest picture={widest}\n")
         # The emulator's software encoder stops at about 1440x1440; real phones can go higher.
         if width != height or width < 1400:
             problems.append(f"sharp: canvas {size} is not a large square")
-        elif turned and widest[0] < 0.94 * width:
-            problems.append(f"sharp: landscape picture {widest} does not fill the width")
         else:
             report.append(f"PASS: sharp gaming mode recorded a {width}x{height} square\n")
     shell("wm size reset")
 
 
 sharp_and_bubble()
+# The owner's case: start in portrait, the game turns landscape, then back.
+shell("wm size 720x1612")
+put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
+session("sharp-rotation", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "SQUARE", 2418)
+shell("wm size reset")
 # The admin app installs and opens; it needs the owner's token for anything more.
 adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
 shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
