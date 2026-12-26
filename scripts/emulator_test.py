@@ -33,7 +33,7 @@ GALLERY = "/sdcard/Movies/ProScreenRecorder"
 
 
 def gallery_files():
-    return [f for f in shell(f"ls {GALLERY} 2>/dev/null").splitlines() if f.endswith(".mp4")]
+    return [f for f in shell(f"ls {GALLERY} 2>/dev/null; true").splitlines() if f.endswith(".mp4")]
 
 
 def app_files():
@@ -59,8 +59,14 @@ def fetch(name, path):
 
 def tap(pattern, tries=10):
     for _ in range(tries):
-        shell("uiautomator dump /sdcard/ui.xml")
-        xml = shell("cat /sdcard/ui.xml")
+        try:
+            shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+            xml = shell("cat /sdcard/ui.xml")
+        except subprocess.CalledProcessError as e:
+            # The dumper is sometimes killed on the loaded CI emulator; try again.
+            print(f"ui dump failed with status {e.returncode}, retrying")
+            time.sleep(2)
+            continue
         for node in re.findall(r"<node [^>]*>", xml):
             labels = re.findall(r' (?:text|content-desc)="([^"]+)"', node)
             if any(re.fullmatch(pattern, html.unescape(label), re.I) for label in labels):
@@ -346,7 +352,9 @@ def smoke(name, audio, seconds, max_file=None):
     shell(f"am force-stop {PKG}")
     clear_recordings()
     shell(f"run-as {PKG} rm -f shared_prefs/debug.xml")
-    put_prefs("settings", f'<string name="audio">{audio}</string>')
+    # The silent case uses Auto and the "Record now" button; the others a fixed shape.
+    shape = "AUTO" if audio == "NONE" and not max_file else "PORTRAIT"
+    put_prefs("settings", f'<string name="audio">{audio}</string><string name="orientation">{shape}</string>')
     if max_file:
         put_prefs("debug", f'<long name="maxFile" value="{max_file}" />')
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
@@ -354,6 +362,9 @@ def smoke(name, audio, seconds, max_file=None):
     tap("START RECORDING")
     time.sleep(3)
     tap("Start now|Start")
+    if shape == "AUTO":
+        time.sleep(2)
+        tap("Record now")
     time.sleep(seconds)
     if not max_file:
         tap("Stop & save")
@@ -380,8 +391,8 @@ def smoke(name, audio, seconds, max_file=None):
 
 
 
-def auto_shape(name, held):
-    """Auto shape: press Start in portrait, turn the phone during the countdown, then check the video."""
+def auto_shape(name, held, turn_after=0, record=14):
+    """Auto shape: press Start in portrait, turn the phone turn_after seconds later, check the video."""
     shell(f"am force-stop {PKG}")
     clear_recordings()
     put_prefs("settings", '<string name="orientation">AUTO</string>')
@@ -391,8 +402,11 @@ def auto_shape(name, held):
     tap("START RECORDING")
     time.sleep(3)
     tap("Start now|Start")
+    time.sleep(turn_after)
+    if app_files() or gallery_files():
+        problems.append(f"{name}: recording began before the screen shape was known")
     rotate(held)
-    time.sleep(14)
+    time.sleep(record)
     tap("Stop & save")
     time.sleep(10)
     path = f"shots/session_{name}.mp4"
@@ -401,6 +415,12 @@ def auto_shape(name, held):
     size = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
                 "-of", "csv=p=0", path]).stdout.decode().strip()
     width, height = map(int, size.split(",")[:2])
+    # A short file means the recording began long after it should have.
+    length = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                        path]).stdout.decode())
+    if length < (record - 6 if held == LANDSCAPE else 8):
+        problems.append(f"{name}: recording started late, only {length:.1f}s long")
+    report.append(f"{name}: {length:.1f}s\n")
     w, h = content_box(path, 3)
     if (width > height) != (held == LANDSCAPE) or w < 0.94 * width or h < 0.94 * height:
         problems.append(f"{name}: video {width}x{height} picture {w}x{h}")
@@ -408,8 +428,11 @@ def auto_shape(name, held):
         report.append(f"PASS: {name}: video {width}x{height} is filled by the picture\n")
 
 
-auto_shape("auto-portrait", PORTRAIT)
+# Portrait: nothing turns, so it starts by itself after 30 s.
+auto_shape("auto-portrait", PORTRAIT, record=44)
 auto_shape("auto-landscape", LANDSCAPE)
+# The owner's bug: the game turns the screen well after Start was pressed.
+auto_shape("auto-late-landscape", LANDSCAPE, turn_after=15)
 
 rotate(P)
 smoke("no audio", "NONE", 12)

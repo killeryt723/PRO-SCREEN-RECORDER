@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import android.util.Log
 import android.view.Display
 import java.io.File
 import androidx.compose.runtime.getValue
@@ -34,6 +35,8 @@ object RecorderState {
     var recording by mutableStateOf(false)
     var paused by mutableStateOf(false)
     var saving by mutableStateOf(false)
+    /** Auto shape: capture is permitted and recording will begin once the shape is known. */
+    var waiting by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     private var startedAt = 0L
     private var pausedAt = 0L
@@ -56,6 +59,7 @@ class RecorderService : Service() {
     private var stopReason: String? = null
     /** The Auto shape waits a moment before starting; this is that waiting start. */
     private var pending: Runnable? = null
+    private var poll: Runnable? = null
 
     /** Ends the recording safely before the file or the storage limit is reached. */
     private val watchdog = object : Runnable {
@@ -80,6 +84,11 @@ class RecorderService : Service() {
         return Size(point.x, point.y)
     }
 
+    override fun onDestroy() {
+        stopWaiting()
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -88,6 +97,7 @@ class RecorderService : Service() {
             PAUSE -> recorder?.let { it.pause(); RecorderState.pause(); notifyState() }
             RESUME -> recorder?.let { it.resume(); RecorderState.resume(); notifyState() }
             STOP -> if (pending != null) cancelCountdown() else finish()
+            NOW -> pending?.let { main.removeCallbacks(it); it.run() }
         }
         if (recorder == null && pending == null && !RecorderState.saving) stopSelf()
         return START_NOT_STICKY
@@ -121,19 +131,7 @@ class RecorderService : Service() {
             }, main)
 
             if (config.orientation == Orientation.AUTO) {
-                RecorderState.message = "Recording starts in 5 seconds. Open what you want to record."
-                Toast.makeText(this, RecorderState.message, Toast.LENGTH_LONG).show()
-                val begin = Runnable {
-                    pending = null
-                    try {
-                        record(p, config, note)
-                    } catch (e: Exception) {
-                        fail(e)
-                        stopSelf()
-                    }
-                }
-                pending = begin
-                main.postDelayed(begin, COUNTDOWN_MS)
+                waitForShape(p, config, note)
             } else {
                 record(p, config, note)
             }
@@ -143,6 +141,7 @@ class RecorderService : Service() {
     }
 
     private fun record(p: MediaProjection, config: RecordConfig, note: String?) {
+        Log.i("PSR", "screen ${screenSize()} shape ${config.orientation}")
         stopReason = null
         check(Library(this).freeBytes() > Limits.MIN_FREE + 100_000_000) { "not enough free storage" }
         val target = Library(this).newFile()
@@ -167,9 +166,59 @@ class RecorderService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
-    private fun cancelCountdown() {
+    /**
+     * A video has one frame size for its whole length, and Start is pressed in a portrait app.
+     * So Auto waits for the screen to turn landscape (a game opening) before it fixes the shape,
+     * and records portrait if the user asks for that or nothing turns within [WAIT_MS].
+     */
+    private fun waitForShape(p: MediaProjection, config: RecordConfig, note: String?) {
+        val begin = Runnable {
+            stopWaiting()
+            try {
+                record(p, config, note)
+            } catch (e: Exception) {
+                fail(e)
+                stopSelf()
+            }
+        }
+        pending = begin
+        RecorderState.waiting = true
+        notifyState() // replaces the recording notification with the waiting one
+        // Asks for the screen size instead of waiting for display callbacks: on the Android 14
+        // emulator a DisplayListener here did not report the rotation in time.
+        val deadline = SystemClock.uptimeMillis() + WAIT_MS
+        var landscapeSince = 0L
+        val look = object : Runnable {
+            override fun run() {
+                val now = SystemClock.uptimeMillis()
+                val screen = screenSize()
+                if (screen.width <= screen.height) {
+                    landscapeSince = 0
+                } else if (landscapeSince == 0L) {
+                    landscapeSince = now
+                }
+                // Landscape must hold for a moment, so a passing rotation does not decide the shape.
+                val settled = landscapeSince != 0L && now - landscapeSince >= SETTLE_MS
+                if (settled || (landscapeSince == 0L && now >= deadline)) begin.run() else main.postDelayed(this, POLL_MS)
+            }
+        }
+        poll = look
+        look.run()
+        RecorderState.message = "Waiting: recording starts when your game turns the screen landscape. " +
+            "For portrait, tap Record now in the notification, or wait 30 seconds."
+        Toast.makeText(this, RecorderState.message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun stopWaiting() {
         pending?.let { main.removeCallbacks(it) }
         pending = null
+        RecorderState.waiting = false
+        poll?.let { main.removeCallbacks(it) }
+        poll = null
+    }
+
+    private fun cancelCountdown() {
+        stopWaiting()
         RecorderState.message = "Recording cancelled"
         projection?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -217,6 +266,17 @@ class RecorderService : Service() {
             PendingIntent.getService(this, name.hashCode(), intent(this, name), PendingIntent.FLAG_IMMUTABLE),
         ).build()
 
+        if (pending != null) {
+            return Notification.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.presence_video_online)
+                .setContentTitle("Waiting to record")
+                .setContentText("Starts when the screen turns landscape")
+                .setOngoing(true)
+                .addAction(action(NOW, "Record now"))
+                .addAction(action(STOP, "Cancel"))
+                .build()
+        }
+
         val paused = RecorderState.paused
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.presence_video_online)
@@ -234,11 +294,14 @@ class RecorderService : Service() {
         const val PAUSE = "pause"
         const val RESUME = "resume"
         const val STOP = "stop"
+        const val NOW = "now"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
         private const val CHANNEL = "recording"
         private const val ID = 1
-        private const val COUNTDOWN_MS = 5_000L
+        private const val WAIT_MS = 30_000L
+        private const val SETTLE_MS = 2_000L
+        private const val POLL_MS = 500L
 
         fun intent(context: Context, action: String) =
             Intent(context, RecorderService::class.java).setAction(action)
