@@ -84,7 +84,7 @@ private enum class LibrarySort(val label: String) {
 
 private enum class LibraryFilter(val label: String) {
     ALL("All"),
-    IN_APP("Saved in App"),
+    IN_APP("In App"),
     GALLERY("Gallery"),
 }
 

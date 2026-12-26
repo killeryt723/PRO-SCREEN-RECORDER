@@ -301,7 +301,7 @@ class RecorderService : Service() {
         const val EXTRA_IMMEDIATE = "immediate"
         private const val CHANNEL = "recording"
         private const val ID = 1
-        private const val WAIT_MS = 30_000L
+        private const val WAIT_MS = 60_000L
         private const val SETTLE_MS = 2_000L
         private const val POLL_MS = 500L
 
