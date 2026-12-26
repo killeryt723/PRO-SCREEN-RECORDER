@@ -1,5 +1,25 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 26 December 2026, updates, admin app, sharp gaming (v0.4.0-test.7)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- test.6 (built with Antigravity): floating button, library search/filter/sort.
+- In-app updates from GitHub releases (checksum, package, signing certificate and version checks; Android
+  asks the user). Separate PSR Admin app (notes, rollout, withdraw, stable/experimental, start a build).
+- Sharp gaming (square) shape and a per-phone recommendation. The emulator encoder stops near 1440x1440;
+  a phone may go higher (not yet checked).
+- Floating button: vector icons; hidden while recording, so not in the video (optional faint mode, which
+  is in full-screen videos). Fixed: recording from it could bring the app in front of the game.
+- Soft themes, light/dark/follow phone, turning phone on Home, device name and advertised RAM.
+- Full emulator suite passed on the branch (run 51966160879). Known failure: one 0.3 s audio gap in
+  rotation session D.
+- Open: permanent signing key (updates currently depend on the cached test key; the publish step refuses a
+  different key), long recordings, crash reports, accounts and cloud backup.
+- Admin token: fine-grained, this repository only, Contents and Actions read/write; typed by the owner,
+  encrypted with Android Keystore, never in an APK.
+
+
 ## 26 December 2026, v0.4.0-test.5
 
 **Latest experimental pre-release:**
