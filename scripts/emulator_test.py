@@ -556,8 +556,9 @@ def sharp_and_bubble():
 
 
 sharp_and_bubble()
-# The owner's case: start in portrait, the game turns landscape, then back.
-shell("wm size 720x1612")
+# The owner's case: start in portrait, the game turns landscape, then back. Same screen shape as
+# the owner's phone at 1080 wide, because this emulator does not rotate at 720 wide.
+shell("wm size 1080x2418")
 put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
 session("sharp-rotation", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "SQUARE", 2418)
 shell("wm size reset")
