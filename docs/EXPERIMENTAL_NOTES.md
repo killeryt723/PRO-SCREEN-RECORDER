@@ -1,11 +1,9 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
 **New in this build**
-- In-app updates: the app checks GitHub once a day (can be turned off), verifies the download and Android asks you to confirm.
-- Sharp gaming (square) video shape: full sharpness in portrait and landscape; crop to 16:9 when editing. A "Recommended for your phone" card sets it.
-- Floating button: icons instead of emoji; hidden while recording (or faint, if you switch that on).
-- Soft Cloud and Soft Night themes, light/dark/follow-phone, slowly turning phone on Home.
-- Separate PSR Admin app (second APK) for release notes, rollout, withdraw and new builds.
+- Floating button rebuilt: round, rests half hidden at the edge, drag it onto the cross to close. Before recording: Record, Tools, Home, Settings. While recording: Pause, Stop, Brush, Tools.
+- Brush: pen, fading pen, rectangle, circle, arrow, mosaic, colours and thickness, eraser, undo, screenshot (saved to Pictures/ProScreenRecorder).
+- The button is now visible while recording, so it is in full-screen videos. Turn on "Hide button while recording" (Record tab) for a clean video.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -24,4 +22,4 @@
 **Installing:** update over the last test build directly. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** tap "Use recommended", record from portrait into a game and zoom the video; check the floating button is not in the video.
+**Please test:** open a game, tap the round button, Record; try Brush and Screenshot, then Pause and Stop from the button.

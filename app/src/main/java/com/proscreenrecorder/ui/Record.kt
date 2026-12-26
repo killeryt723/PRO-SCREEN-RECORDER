@@ -125,7 +125,7 @@ fun RecordScreen(
         }
         val context = LocalContext.current
         GlowCard {
-            var faint by remember { mutableStateOf(FloatingState.faintWhileRecording(context)) }
+            var hide by remember { mutableStateOf(FloatingState.hideWhileRecording(context)) }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -134,7 +134,7 @@ fun RecordScreen(
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text("Floating bubble", fontWeight = FontWeight.Bold)
                     Text(
-                        "Open your game or app first, then tap ● REC on the bubble for full-screen capture.",
+                        "Open your game or app, tap the round button, then Record. While recording it offers pause, stop, brush and tools.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -166,16 +166,15 @@ fun RecordScreen(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Faint button while recording")
+                    Text("Hide button while recording")
                     Text(
-                        if (faint) "It shows faintly. In a full-screen recording it is also in the video; " +
-                            "when you record a single app it is not."
-                        else "Off: the button hides while recording, so it is not in the video. " +
-                            "Pause or stop from the notification.",
+                        if (hide) "The video stays clean. Pause or stop from the notification; no brush."
+                        else "The button fades to the edge. In a full-screen recording it, the brush panel and " +
+                            "drawings are in the video.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(faint, { faint = it; FloatingState.setFaintWhileRecording(context, it) })
+                Switch(hide, { hide = it; FloatingState.setHideWhileRecording(context, it) })
             }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
