@@ -45,6 +45,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -65,6 +67,11 @@ import com.proscreenrecorder.ui.Presets
 import com.proscreenrecorder.ui.SettingsScreen
 import com.proscreenrecorder.ui.ThemedBackground
 import com.proscreenrecorder.ui.ThemeMode
+import com.proscreenrecorder.ui.LocalThemeSwitch
+import com.proscreenrecorder.ui.Profile
+import com.proscreenrecorder.ui.Reveal
+import com.proscreenrecorder.ui.UpdatePopup
+import com.proscreenrecorder.ui.Welcome
 import com.proscreenrecorder.ui.lookFor
 import com.proscreenrecorder.update.Updater
 
@@ -94,6 +101,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null && intent.hasExtra(EXTRA_OPEN)) requestedTab = intent.getIntExtra(EXTRA_OPEN, 0)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("tone", false)) playTestTone()
+        Profile.load(this)
+        if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.pretend(it) }
         setContent { App() }
     }
 
@@ -120,7 +129,7 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
         val prefs = remember { context.getSharedPreferences("theme", MODE_PRIVATE) }
         var preset by remember {
-            mutableStateOf(Presets.firstOrNull { it.id == prefs.getString("id", null) } ?: Presets[0])
+            mutableStateOf(Presets.firstOrNull { it.id == prefs.getString("theme2", null) } ?: Presets[0])
         }
         var config by remember { mutableStateOf(RecordConfig.load(context)) }
         var mode by remember {
@@ -130,7 +139,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(resumes, FloatingState.configVersion) { config = RecordConfig.load(context) }
         val systemDark = isSystemInDarkTheme()
         val shown = preset.lookFor(mode, systemDark)
-        LaunchedEffect(Unit) { Updater.checkDaily(context) }
+        LaunchedEffect(resumes) { Updater.checkOnOpen(context) }
         // Debug builds accept a start tab so CI can screenshot each screen.
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
         var tab by rememberSaveable { mutableStateOf(first) }
@@ -205,8 +214,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val reveal = remember { Reveal() }
+        val scope = rememberCoroutineScope()
+        fun pick(value: ThemeMode) {
+            mode = value
+            prefs.edit().putString("mode", value.name).apply()
+        }
+        val switch: (Offset) -> Unit = { at ->
+            reveal.run(window, scope, at, motion) { pick(if (shown.dark) ThemeMode.LIGHT else ThemeMode.DARK) }
+        }
+        // The first screen CI and the floating button ask for directly is never covered by the name question.
+        val direct = (BuildConfig.DEBUG && intent.hasExtra("tab")) || intent.hasExtra(EXTRA_OPEN)
+        val welcome = !splash && !direct && !Profile.asked && !RecorderState.recording
+
         AppTheme(shown) {
-            CompositionLocalProvider(LocalOverscrollFactory provides null) { ThemedBackground {
+            CompositionLocalProvider(LocalOverscrollFactory provides null, LocalThemeSwitch provides switch) { ThemedBackground {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentColor = shown.text,
@@ -235,19 +257,22 @@ class MainActivity : ComponentActivity() {
                                 else -> SettingsScreen(
                                     config, preset,
                                     onConfig = ::update,
-                                    onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
+                                    onPreset = { preset = it; prefs.edit().putString("theme2", it.id).apply() },
                                     mode = mode,
-                                    dark = shown.plain,
-                                    onMode = { mode = it; prefs.edit().putString("mode", it.name).apply() },
+                                    dark = shown.dark,
+                                    onMode = ::pick,
                                     onDevice = { tab = 3 },
                                 )
                             }
                         }
                     }
                 }
-            } }
+            }
+                if (welcome) Welcome() else if (!splash) UpdatePopup()
+            }
         }
         if (splash) Splash { splash = false }
+        reveal.Overlay()
         if (flash) Box(Modifier.fillMaxSize().background(Color.Magenta))
     }
 

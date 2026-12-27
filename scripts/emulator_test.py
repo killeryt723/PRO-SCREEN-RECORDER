@@ -129,26 +129,55 @@ shell(f"am start -n {PKG}/.MainActivity")
 film.wait()
 adb("pull", "/sdcard/splash.mp4", "shots/0_splash.mp4")
 # Every theme on Home in light mode, then the one plain dark look.
-for theme in ["arctic", "midnight", "graphite", "ocean", "aurora", "lavender", "softneon"]:
+for theme in ["softbw", "arctic", "midnight", "graphite", "ocean", "aurora", "lavender", "softneon"]:
     shell(f"am force-stop {PKG}")
-    put_prefs("theme", f'<string name="id">{theme}</string><string name="mode">LIGHT</string>')
+    put_prefs("theme", f'<string name="theme2">{theme}</string><string name="mode">LIGHT</string>')
     open_tab(0)
     shot(f"6_{theme}")
     if theme == "softneon":
         time.sleep(1.5)
         shot(f"6_{theme}_later")
-for tab, name in [(0, "home"), (1, "videos"), (2, "record"), (4, "settings")]:
+for theme, tab, name in [("softbw", 0, "home"), ("softbw", 1, "videos"), ("softbw", 2, "record"), ("softbw", 4, "settings"),
+                         ("softneon", 0, "other_theme")]:
     shell(f"am force-stop {PKG}")
-    put_prefs("theme", '<string name="id">softneon</string><string name="mode">DARK</string>')
+    put_prefs("theme", f'<string name="theme2">{theme}</string><string name="mode">DARK</string>')
     open_tab(tab)
     shot(f"6_dark_{name}")
 # The phone on Home turns: three frames at different angles.
 shell(f"am force-stop {PKG}")
-put_prefs("theme", '<string name="id">arctic</string><string name="mode">LIGHT</string>')
+put_prefs("theme", '<string name="theme2">arctic</string><string name="mode">LIGHT</string>')
 open_tab(0)
 for i in range(3):
     time.sleep(1.7)
     shot(f"6_phone_{i}")
+shell(f"run-as {PKG} rm -f shared_prefs/theme.xml shared_prefs/profile.xml")
+# First start: the name question, then the name on Home.
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(8)
+shot("9_welcome")
+tap("Your name")
+shell("input text Rahul")
+time.sleep(1)
+tap("Continue")
+time.sleep(3)
+tap("Rahul")
+shot("9_home_named")
+# The sun / moon button, caught part way through the circle.
+tap("Switch to dark mode")
+shot("9_reveal")
+time.sleep(2)
+shot("9_after_dark")
+tap("Switch to light mode")
+time.sleep(2)
+shot("9_after_light")
+# The popup for a new version.
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0 --es fakeUpdate 9.9.9")
+time.sleep(6)
+tap("New update available")
+shot("9_update_popup")
+tap("Later")
 shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
 shell("settings put global animator_duration_scale 0")
 # Soft Neon must move when animations are on; two identical frames mean it does not.

@@ -3,7 +3,6 @@ package com.proscreenrecorder.admin
 import android.app.Activity
 import android.app.KeyguardManager
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,8 +52,6 @@ class AdminActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keeps the token and release controls out of screenshots and screen recordings.
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val keyguard = getSystemService(KeyguardManager::class.java)
         @Suppress("DEPRECATION")
         val ask = keyguard.createConfirmDeviceCredentialIntent("PSR Admin", "Unlock to manage releases")
@@ -106,7 +103,8 @@ class AdminActivity : ComponentActivity() {
                 var typed by remember { mutableStateOf("") }
                 Text(
                     "Paste a fine-grained GitHub token made only for this repository, with " +
-                        "Contents: read and write, and Actions: read and write. It stays encrypted on this phone.",
+                        "Contents: read and write, and Actions: read and write. It stays encrypted on this phone. " +
+                        "Never show the token itself while recording or in screenshots.",
                 )
                 OutlinedTextField(
                     typed, { typed = it.trim() }, Modifier.fillMaxWidth(), label = { Text("GitHub token") },

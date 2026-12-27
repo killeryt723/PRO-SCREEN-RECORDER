@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -78,9 +80,70 @@ private fun DrawScope.softShadow(outline: Outline, fill: Color, shadow: Color, r
     }
 }
 
+/** Two soft shadows, light from the top left, that make a surface look raised from the page. */
+fun Modifier.raised(p: Preset, shape: Shape, depth: Float = 6f): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val d = depth.dp.toPx()
+    val below = if (p.dark) Color.Black.copy(alpha = 0.75f) else Color(0xFF8C8A82).copy(alpha = 0.45f)
+    val above = if (p.dark) Color.White.copy(alpha = 0.07f) else Color.White
+    onDrawBehind {
+        softShadow(outline, p.surface, below, d * 2, d, d)
+        softShadow(outline, p.surface, above, d * 2, -d * 0.8f, -d * 0.8f)
+        drawOutline(outline, p.surface)
+    }
+}
+
+/** Raised card with a short cyan-to-blue light travelling round its edge. */
+@Composable
+private fun SoftCard(modifier: Modifier, p: Preset, content: @Composable ColumnScope.() -> Unit) {
+    val clock = LocalMotionClock.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .raised(p, p.shape)
+            .drawWithCache {
+                val outline = p.shape.createOutline(size, layoutDirection, this)
+                val clear = p.secondary.copy(alpha = 0f).toArgb()
+                val sweep = SweepGradient(
+                    size.width / 2, size.height / 2,
+                    intArrayOf(clear, p.secondary.toArgb(), Color(0xFF4A6CF7).toArgb(), clear, clear),
+                    floatArrayOf(0f, 0.1f, 0.22f, 0.36f, 1f),
+                )
+                val matrix = Matrix()
+                val border = Paint().apply {
+                    style = PaintingStyle.Stroke
+                    strokeWidth = 2.dp.toPx()
+                    asFrameworkPaint().shader = sweep
+                }
+                onDrawBehind {
+                    matrix.setRotate(clock.value * 60f, size.width / 2, size.height / 2)
+                    sweep.setLocalMatrix(matrix)
+                    drawBorder(outline, border)
+                }
+            }
+            .padding(18.dp),
+        content = content,
+    )
+}
+
+private fun DrawScope.drawBorder(outline: Outline, paint: Paint) = drawIntoCanvas { canvas ->
+    when (outline) {
+        is Outline.Rounded -> {
+            val r = outline.roundRect
+            canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, r.topLeftCornerRadius.x, r.topLeftCornerRadius.y, paint)
+        }
+        is Outline.Rectangle -> canvas.drawRect(outline.rect, paint)
+        is Outline.Generic -> canvas.drawPath(outline.path, paint)
+    }
+}
+
 /** Soft card with a slowly breathing glow and a light that travels round its border. */
 @Composable
 fun NeonCard(modifier: Modifier, p: Preset, content: @Composable ColumnScope.() -> Unit) {
+    if (p.effect == Effect.SOFT_BW) {
+        SoftCard(modifier, p, content)
+        return
+    }
     val clock = LocalMotionClock.current
     Column(
         modifier
@@ -96,7 +159,7 @@ fun NeonCard(modifier: Modifier, p: Preset, content: @Composable ColumnScope.() 
                 )
                 val matrix = Matrix()
                 val border = Paint().apply {
-                    style = androidx.compose.ui.graphics.PaintingStyle.Stroke
+                    style = PaintingStyle.Stroke
                     strokeWidth = 2.dp.toPx()
                     asFrameworkPaint().shader = sweep
                 }
@@ -107,16 +170,7 @@ fun NeonCard(modifier: Modifier, p: Preset, content: @Composable ColumnScope.() 
                     drawOutline(outline, p.surface)
                     matrix.setRotate(t * 60f, size.width / 2, size.height / 2)
                     sweep.setLocalMatrix(matrix)
-                    drawIntoCanvas { canvas ->
-                        when (outline) {
-                            is Outline.Rounded -> {
-                                val r = outline.roundRect
-                                canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, r.topLeftCornerRadius.x, r.topLeftCornerRadius.y, border)
-                            }
-                            is Outline.Rectangle -> canvas.drawRect(outline.rect, border)
-                            is Outline.Generic -> canvas.drawPath(outline.path, border)
-                        }
-                    }
+                    drawBorder(outline, border)
                 }
             }
             .padding(18.dp),

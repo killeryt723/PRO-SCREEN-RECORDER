@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 /** Moving decoration of a theme. */
-enum class Effect { NONE, SOFT_NEON }
+enum class Effect { NONE, SOFT_NEON, SOFT_BW }
 
 enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, NONE }
 
@@ -65,6 +65,18 @@ val PlainDark = Preset(
     Pattern.NONE, RoundedCornerShape(16.dp), 0, plain = true,
 )
 
+/** Soft black and white: raised keys on a flat page, a blue light running round the cards. */
+val SoftWhite = Preset(
+    "softbw", "Soft Black & White", false, Color(0xFFEDECE8), Color(0xFFEDECE8), Color(0xFFF1F0EC),
+    Color(0xFF0A6FE0), Color(0xFF00C8FF), Color(0xFF151515), Color(0xFF5E5D59), Color.White,
+    Pattern.NONE, RoundedCornerShape(24.dp), 0, Effect.SOFT_BW, plain = true,
+)
+
+val SoftBlack = SoftWhite.copy(
+    dark = true, backgroundTop = Color(0xFF161618), backgroundBottom = Color(0xFF161618),
+    surface = Color(0xFF1C1C1F), primary = Color(0xFF0A84FF), text = Color(0xFFF2F2F2), muted = Color(0xFF9A9AA0),
+)
+
 /** The theme in light colours: its own if it is light, otherwise derived from them. */
 fun Preset.lightLook(): Preset = if (!dark) this else copy(
     dark = false, backgroundTop = lerp(Color(0xFFF7F8FC), primary, 0.05f),
@@ -75,9 +87,14 @@ fun Preset.lightLook(): Preset = if (!dark) this else copy(
 
 /** What is on screen for this theme and mode. */
 fun Preset.lookFor(mode: ThemeMode, systemDark: Boolean): Preset =
-    if (mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && systemDark)) PlainDark else lightLook()
+    when {
+        !(mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && systemDark)) -> lightLook()
+        id == SoftWhite.id -> SoftBlack
+        else -> PlainDark
+    }
 
 val Presets = listOf(
+    SoftWhite,
     Preset("arctic", "Arctic Neon", false, Color(0xFFEDF5FB), Color(0xFFD9ECFA), Color(0xE6FFFFFF),
         Color(0xFF0B6FC2), Color(0xFF42D9ED), Color(0xFF101C32), Color(0xFF52627D), Color.White,
         Pattern.HEX, RoundedCornerShape(22.dp), 10),

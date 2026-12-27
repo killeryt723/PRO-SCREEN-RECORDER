@@ -114,6 +114,20 @@ def run(apk, label):
     if files:
         with open(f"shots/L_{label}_saved_screenshot.png", "wb") as out:
             out.write(adb("exec-out", f"cat '{PICTURES}/{files[0]}'"))
+    # An update started inside the app opens it again. Installing the same file replaces the package.
+    if label == "new":
+        shell(f"am force-stop {PKG}")
+        now = int(shell("date +%s")) * 1000
+        xml = f"<?xml version='1.0' encoding='utf-8'?><map><long name='reopen' value='{now}' /></map>"
+        shell(f"run-as {PKG} mkdir -p shared_prefs")
+        subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/updates.xml'"],
+                       input=xml.encode(), check=True)
+        shell("input keyevent HOME")
+        time.sleep(3)
+        adb("install", "-r", apk)
+        time.sleep(10)
+        results["The app opens again after an in-app update"] = PKG in resumed()
+        shot("L_after_update")
     return results
 
 
