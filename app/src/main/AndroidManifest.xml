@@ -42,6 +42,11 @@
             android:foregroundServiceType="mediaProjection|microphone" />
 
         <service
+            android:name=".record.ScreenshotService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
             android:name=".record.FloatingControlsService"
             android:exported="false" />
 

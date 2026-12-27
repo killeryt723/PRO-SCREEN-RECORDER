@@ -22,6 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.proscreenrecorder.CapturePromptActivity
 import com.proscreenrecorder.R
 import kotlin.math.hypot
 
@@ -109,7 +110,17 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
     fun take(visible: (Boolean) -> Unit) {
         val grab = FloatingState.screenshot
         if (grab == null) {
-            Toast.makeText(context, "Screenshot works while recording", Toast.LENGTH_SHORT).show()
+            if (RecorderState.waiting || RecorderState.saving) {
+                Toast.makeText(context, "Try again in a moment", Toast.LENGTH_SHORT).show()
+                return
+            }
+            // No recording to take a picture from: Android asks for one-time permission first.
+            // The request is started before anything is hidden, or Android would refuse it.
+            close()
+            context.openScreen(CapturePromptActivity.intent(context, screenshot = true)) {
+                FloatingState.shot?.invoke(ShotStage.DONE)
+            }
+            FloatingState.shot?.invoke(ShotStage.ASKING)
             return
         }
         close()
@@ -118,12 +129,17 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
             grab { bitmap ->
                 main.post {
                     visible(true)
-                    val saved = bitmap?.let { runCatching { save(it) }.getOrNull() }
-                    if (saved != null) show(saved)
-                    else Toast.makeText(context, "Screenshot failed", Toast.LENGTH_SHORT).show()
+                    deliver(bitmap)
                 }
             }
         }, 250)
+    }
+
+    /** Saves the picture and shows the card, or says that it failed. */
+    fun deliver(bitmap: Bitmap?) {
+        val saved = bitmap?.let { runCatching { save(it) }.getOrNull() }
+        if (saved != null) show(saved)
+        else Toast.makeText(context, "Screenshot failed", Toast.LENGTH_SHORT).show()
     }
 
     private fun save(bitmap: Bitmap): Uri {

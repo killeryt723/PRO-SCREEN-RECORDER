@@ -1,13 +1,9 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
 **New in this build**
-- Brush panel and colour box can be dragged from anywhere and stay where you drop them.
-- Tools in the floating button opens a panel over the screen: Screenshot, Brush, Videos, Device and the recording settings.
-- Videos: "Unsave" moves a video saved in the app back to the Gallery. Nothing is deleted.
-- Mode is now System, Dark or Light. Dark is one plain dark look. Themes apply in light mode (the dark-coloured themes are shown in light colours).
-- Removed themes: Sunset Ember, Royal Gold, Neon Hex, Neon Edge (both versions), Soft Cloud, Soft Night. New: Soft Neon.
-- While recording, the floating button is about 65-70% see-through.
-- Home: cleaned up, new My Device layout with a 3D phone.
+- Screenshot in the Tools panel (and in Brush) now works without recording; Android asks permission each time.
+- The colour button shows the colour you have picked.
+- Record, Home and Settings in the floating button: a stuck permission screen can no longer swallow Record, and if your phone blocks the screen from opening you now get a message saying what to allow. On some phones you must allow "pop-up windows from the background" in App info (button on the Record tab). Not confirmed on a physical phone.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -26,4 +22,4 @@
 **Installing:** update from inside the app, or install over the last test build. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** drag the brush panel and colour box; open Tools from the button; try System, Dark and Light; check how faint the button looks in a recording.
+**Please test:** with recording off, tap Home, Settings, Record and Tools > Screenshot from the floating button; if one does nothing, note the message and allow the permission it names.

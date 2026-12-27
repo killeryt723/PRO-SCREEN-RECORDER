@@ -26,6 +26,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -176,6 +177,16 @@ fun RecordScreen(
                 }
                 Switch(hide, { hide = it; FloatingState.setHideWhileRecording(context, it) })
             }
+            Text(
+                "If the button's Record, Home or Settings do nothing, open App info and allow " +
+                    "pop-up windows from the background (the name differs between phones).",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                )
+            }) { Text("Open App info") }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
         if (!RecorderState.recording) {

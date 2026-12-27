@@ -180,6 +180,7 @@ class BrushOverlay(
     private val sheet = Sheet(context) { main.post { mark() } }
     private val toolButtons = mutableMapOf<Tool, View>()
     private lateinit var undo: View
+    private lateinit var palette: ImageView
     private val panel: DragFrame
     private val panelParams: WindowManager.LayoutParams
     private var colors: View? = null
@@ -233,7 +234,7 @@ class BrushOverlay(
         row(
             tool(Tool.MOSAIC),
             button(R.drawable.ic_shot, "Screenshot") { screenshot() },
-            button(R.drawable.ic_palette, "Colour") { toggleColors() }.apply { setColorFilter(Color.parseColor("#FF8B6BF5")) },
+            button(R.drawable.ic_palette, "Colour") { toggleColors() }.also { palette = it },
             tool(Tool.ERASER),
             undo,
         )
@@ -259,6 +260,12 @@ class BrushOverlay(
             view.background = if (tool == sheet.tool) circle(Color.parseColor("#33FFFFFF")) else null
         }
         undo.alpha = if (sheet.marks.isEmpty()) 0.35f else 1f
+        // The colour button shows the colour in use.
+        palette.clearColorFilter()
+        palette.setImageDrawable(circle(sheet.color).apply {
+            setStroke(dp(2), Color.WHITE)
+            setSize(dp(24), dp(24))
+        })
     }
 
     private fun toggleColors() {
@@ -278,6 +285,7 @@ class BrushOverlay(
         val swatches = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         fun choose(color: Int, view: View) {
             sheet.color = color
+            mark()
             for (i in 0 until swatches.childCount) swatches.getChildAt(i).scaleX = 1f
             for (i in 0 until swatches.childCount) swatches.getChildAt(i).scaleY = 1f
             view.scaleX = 1.2f
@@ -291,6 +299,10 @@ class BrushOverlay(
                 setOnClickListener { choose(color, this) }
             }
             swatches.addView(dot, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(5) })
+            if (color == sheet.color) {
+                dot.scaleX = 1.2f
+                dot.scaleY = 1.2f
+            }
         }
         val wheel = View(context).apply {
             background = GradientDrawable(
@@ -312,7 +324,10 @@ class BrushOverlay(
             (listOf(grey) + hues.map { Color.HSVToColor(floatArrayOf(it, saturation, value)) }).forEach { color ->
                 val cell = View(context).apply {
                     setBackgroundColor(color)
-                    setOnClickListener { sheet.color = color }
+                    setOnClickListener {
+                        sheet.color = color
+                        mark()
+                    }
                 }
                 line.addView(cell, LinearLayout.LayoutParams(0, dp(22), 1f))
             }
@@ -373,6 +388,14 @@ class BrushOverlay(
             if (open) panel.visibility = if (show) View.VISIBLE else View.INVISIBLE
             bubbleVisible(show)
         }
+    }
+
+    /** Gets out of the way of Android's permission window, then shows only the drawing. */
+    fun stage(stage: ShotStage) {
+        if (!open) return
+        if (stage == ShotStage.ASKING) closeColors()
+        sheet.visibility = if (stage == ShotStage.ASKING) View.INVISIBLE else View.VISIBLE
+        panel.visibility = if (stage == ShotStage.DONE) View.VISIBLE else View.INVISIBLE
     }
 
     fun rotated() {
