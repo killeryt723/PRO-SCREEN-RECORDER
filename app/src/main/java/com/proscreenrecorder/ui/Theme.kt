@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +30,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
-/** Moving decoration of the neon themes, taken from the owner's two web prototypes. */
-enum class Effect { NONE, NEON_HEX, NEON_EDGE }
+/** Moving decoration of a theme. */
+enum class Effect { NONE, SOFT_NEON }
 
-enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, DIAGONAL, DIAMONDS, SOFT, NONE }
+enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, NONE }
 
 /** A complete visual identity: background, pattern, surfaces, shape and glow. */
 data class Preset(
@@ -53,33 +52,30 @@ data class Preset(
     val shape: Shape,
     val glow: Int,
     val effect: Effect = Effect.NONE,
-    /** Soft look: pastel wallpaper, round cards, no outlines. */
-    val soft: Boolean = false,
+    /** No gradients, glows, patterns or outlines at all. */
+    val plain: Boolean = false,
 )
 
-enum class ThemeMode(val label: String) { THEME("Theme's own"), LIGHT("Light"), DARK("Dark"), PHONE("Follow phone") }
+enum class ThemeMode(val label: String) { SYSTEM("System"), DARK("Dark"), LIGHT("Light") }
 
-/** The same identity in light or dark: its designed partner if it has one, otherwise derived colours. */
-fun Preset.inMode(wantDark: Boolean): Preset {
-    if (wantDark == dark) return this
-    val partner = if (id.endsWith("_light")) id.removeSuffix("_light") else "${id}_light"
-    Presets.firstOrNull { it.id == partner || (soft && it.soft && it.id != id) }?.let { return it }
-    return if (wantDark) {
-        val base = lerp(Color(0xFF0D0F17), primary, 0.08f)
-        copy(
-            dark = true, backgroundTop = base, backgroundBottom = lerp(Color(0xFF141826), primary, 0.14f),
-            surface = lerp(Color(0xFF1B1F2E), primary, 0.10f), primary = lerp(primary, Color.White, 0.45f),
-            text = Color(0xFFF1F2FA), muted = Color(0xFFAEB3C9), onPrimary = Color(0xFF0C0E16),
-        )
-    } else {
-        copy(
-            dark = false, backgroundTop = lerp(Color(0xFFF7F8FC), primary, 0.05f),
-            backgroundBottom = lerp(Color(0xFFE9ECF5), primary, 0.10f), surface = Color(0xF2FFFFFF),
-            primary = lerp(primary, Color.Black, 0.45f), text = Color(0xFF151A2B), muted = Color(0xFF555D74),
-            onPrimary = Color.White,
-        )
-    }
-}
+/** The one dark look, the same whatever theme is chosen, like a phone's own dark mode. */
+val PlainDark = Preset(
+    "dark", "Dark", true, Color(0xFF121212), Color(0xFF121212), Color(0xFF1E1E1E),
+    Color(0xFF8AB4F8), Color(0xFF8AB4F8), Color(0xFFE8EAED), Color(0xFF9AA0A6), Color(0xFF10151F),
+    Pattern.NONE, RoundedCornerShape(16.dp), 0, plain = true,
+)
+
+/** The theme in light colours: its own if it is light, otherwise derived from them. */
+fun Preset.lightLook(): Preset = if (!dark) this else copy(
+    dark = false, backgroundTop = lerp(Color(0xFFF7F8FC), primary, 0.05f),
+    backgroundBottom = lerp(Color(0xFFE9ECF5), primary, 0.10f), surface = Color(0xF2FFFFFF),
+    primary = lerp(primary, Color.Black, 0.45f), text = Color(0xFF151A2B), muted = Color(0xFF555D74),
+    onPrimary = Color.White,
+)
+
+/** What is on screen for this theme and mode. */
+fun Preset.lookFor(mode: ThemeMode, systemDark: Boolean): Preset =
+    if (mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && systemDark)) PlainDark else lightLook()
 
 val Presets = listOf(
     Preset("arctic", "Arctic Neon", false, Color(0xFFEDF5FB), Color(0xFFD9ECFA), Color(0xE6FFFFFF),
@@ -100,30 +96,9 @@ val Presets = listOf(
     Preset("lavender", "Lavender Aura", false, Color(0xFFF5F1FD), Color(0xFFE7DEFA), Color(0xE6FFFFFF),
         Color(0xFF6B46C1), Color(0xFFB794F4), Color(0xFF231942), Color(0xFF645A80), Color.White,
         Pattern.DOTS, RoundedCornerShape(26.dp), 12),
-    Preset("sunset", "Sunset Ember", true, Color(0xFF1C110D), Color(0xFF33190F), Color(0xE63A231A),
-        Color(0xFFFF8A3D), Color(0xFFFFC34D), Color(0xFFFFF3EA), Color(0xFFD1B2A1), Color(0xFF2A1205),
-        Pattern.DIAGONAL, CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp), 9),
-    Preset("gold", "Royal Gold", false, Color(0xFFFBF8F0), Color(0xFFEFE7D3), Color(0xF2FFFDF7),
-        Color(0xFF7A5C18), Color(0xFFD9BC73), Color(0xFF26231C), Color(0xFF6B6455), Color.White,
-        Pattern.DIAMONDS, CutCornerShape(10.dp), 4),
-    Preset("neonhex", "Neon Hex", true, Color(0xFF07090F), Color(0xFF07090F), Color(0xFF0E1420),
-        Color(0xFF00B7FF), Color(0xFF00C8FF), Color(0xFFEAF6FF), Color(0xFF9DB1C5), Color(0xFF001320),
-        Pattern.HEX, RoundedCornerShape(24.dp), 12, Effect.NEON_HEX),
-    Preset("neonhex_light", "Neon Hex Light", false, Color(0xFFECEEF2), Color(0xFFECEEF2), Color(0xFFF3F5F9),
-        Color(0xFF0A6FB8), Color(0xFF00C8FF), Color(0xFF1B2033), Color(0xFF555D72), Color.White,
-        Pattern.HEX, RoundedCornerShape(24.dp), 8, Effect.NEON_HEX),
-    Preset("neonedge", "Neon Edge", true, Color(0xFF18191F), Color(0xFF18191F), Color(0xFF1B1C23),
-        Color(0xFF2FA8F0), Color(0xFF00C8FF), Color(0xFFECEEFA), Color(0xFFA7AABA), Color(0xFF04121E),
-        Pattern.NONE, RoundedCornerShape(24.dp), 8, Effect.NEON_EDGE),
-    Preset("neonedge_light", "Neon Edge Light", false, Color(0xFFECEEF2), Color(0xFFECEEF2), Color(0xFFECEEF2),
-        Color(0xFF0A6FB8), Color(0xFF00C8FF), Color(0xFF1B2033), Color(0xFF555D72), Color.White,
-        Pattern.NONE, RoundedCornerShape(24.dp), 6, Effect.NEON_EDGE),
-    Preset("soft", "Soft Cloud", false, Color(0xFFF6F1FA), Color(0xFFEAF3FB), Color(0xF7FFFFFF),
-        Color(0xFF6C63C7), Color(0xFFF3A8C4), Color(0xFF2B2A40), Color(0xFF66647F), Color.White,
-        Pattern.SOFT, RoundedCornerShape(30.dp), 5, soft = true),
-    Preset("softnight", "Soft Night", true, Color(0xFF1B1C2B), Color(0xFF222338), Color(0xF72A2C42),
-        Color(0xFFB9B2F5), Color(0xFFE79BB9), Color(0xFFF0EFFA), Color(0xFFB4B3CC), Color(0xFF1D1C33),
-        Pattern.SOFT, RoundedCornerShape(30.dp), 5, soft = true),
+    Preset("softneon", "Soft Neon", false, Color(0xFFF1F6FB), Color(0xFFE6F1FA), Color(0xFFFAFCFF),
+        Color(0xFF0077A8), Color(0xFF00C8FF), Color(0xFF17233A), Color(0xFF586A82), Color.White,
+        Pattern.NONE, RoundedCornerShape(26.dp), 8, Effect.SOFT_NEON),
 )
 
 val LocalPreset = staticCompositionLocalOf { Presets[0] }
@@ -157,33 +132,16 @@ fun ThemedBackground(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.backgroundTop, p.backgroundBottom)))) {
         Canvas(Modifier.fillMaxSize()) {
             // Soft coloured light behind the geometry.
+            if (p.plain) return@Canvas
             listOf(Offset(size.width, 0f) to p.secondary, Offset(0f, size.height * 0.62f) to p.primary).forEach { (at, c) ->
                 drawCircle(
                     Brush.radialGradient(listOf(c.copy(alpha = 0.35f), Color.Transparent), at, size.width * 0.9f),
                     size.width * 0.9f, at,
                 )
             }
-            if (p.soft) drawSoftWallpaper(p)
-            else if (p.effect == Effect.NONE) drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
+            drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
         }
-        if (p.effect == Effect.NEON_HEX) DriftingHexagons(p.primary.copy(alpha = 0.16f))
         content()
-        if (p.effect == Effect.NEON_EDGE) EdgeLights(p.secondary)
-    }
-}
-
-/** Large pastel clouds that fade into each other. */
-private fun DrawScope.drawSoftWallpaper(p: Preset) {
-    val w = size.width
-    val h = size.height
-    val strength = if (p.dark) 0.22f else 0.45f
-    listOf(
-        Triple(Offset(w * 0.1f, h * 0.08f), w * 0.75f, p.secondary),
-        Triple(Offset(w * 0.95f, h * 0.35f), w * 0.65f, p.primary),
-        Triple(Offset(w * 0.15f, h * 0.66f), w * 0.70f, Color(0xFF8FD8C8)),
-        Triple(Offset(w * 0.85f, h * 0.93f), w * 0.80f, Color(0xFFFFC9A3)),
-    ).forEach { (at, radius, colour) ->
-        drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = strength), Color.Transparent), at, radius), radius, at)
     }
 }
 
@@ -213,7 +171,7 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
     }
     val h = step / 2
     when (pattern) {
-        Pattern.NONE, Pattern.SOFT -> Unit
+        Pattern.NONE -> Unit
         Pattern.HEX -> cells { x, y, row ->
             val cx = x + if (row % 2 == 0) 0f else h
             polygon(listOf(
@@ -242,16 +200,6 @@ private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
             polygon(listOf(Offset(cx, y), Offset(cx + h, y + h), Offset(cx - h, y + h)))
         }
         Pattern.DOTS -> cells { x, y, _ -> drawCircle(color, 2.5.dp.toPx(), Offset(x, y)) }
-        Pattern.DIAGONAL -> {
-            var x = -size.height
-            while (x < size.width) {
-                drawLine(color, Offset(x, size.height), Offset(x + size.height, 0f))
-                x += step / 1.5f
-            }
-        }
-        Pattern.DIAMONDS -> cells { x, y, _ ->
-            polygon(listOf(Offset(x, y - h), Offset(x + h, y), Offset(x, y + h), Offset(x - h, y)))
-        }
     }
 }
 
@@ -262,15 +210,8 @@ fun GlowCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
         NeonCard(modifier, p, content)
         return
     }
-    if (p.soft) {
-        Column(
-            modifier.fillMaxWidth()
-                .shadow(p.glow.dp, p.shape, ambientColor = p.primary, spotColor = p.primary)
-                .clip(p.shape)
-                .background(p.surface.compositeOnTop(p.backgroundTop))
-                .padding(20.dp),
-            content = content,
-        )
+    if (p.plain) {
+        Column(modifier.fillMaxWidth().clip(p.shape).background(p.surface).padding(18.dp), content = content)
         return
     }
     Column(

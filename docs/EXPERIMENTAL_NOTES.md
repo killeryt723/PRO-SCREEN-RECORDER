@@ -1,9 +1,13 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
 **New in this build**
-- Floating button rebuilt: round, rests half hidden at the edge, drag it onto the cross to close. Before recording: Record, Tools, Home, Settings. While recording: Pause, Stop, Brush, Tools.
-- Brush: pen, fading pen, rectangle, circle, arrow, mosaic, colours and thickness, eraser, undo, screenshot (saved to Pictures/ProScreenRecorder).
-- The button is now visible while recording, so it is in full-screen videos. Turn on "Hide button while recording" (Record tab) for a clean video.
+- Brush panel and colour box can be dragged from anywhere and stay where you drop them.
+- Tools in the floating button opens a panel over the screen: Screenshot, Brush, Videos, Device and the recording settings.
+- Videos: "Unsave" moves a video saved in the app back to the Gallery. Nothing is deleted.
+- Mode is now System, Dark or Light. Dark is one plain dark look. Themes apply in light mode (the dark-coloured themes are shown in light colours).
+- Removed themes: Sunset Ember, Royal Gold, Neon Hex, Neon Edge (both versions), Soft Cloud, Soft Night. New: Soft Neon.
+- While recording, the floating button is about 65-70% see-through.
+- Home: cleaned up, new My Device layout with a 3D phone.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -19,7 +23,7 @@
 
 **Still being built:** long recordings beyond 3.8 GB, recovery, accounts and cloud backup.
 
-**Installing:** update over the last test build directly. The stable release will use a new permanent
+**Installing:** update from inside the app, or install over the last test build. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** open a game, tap the round button, Record; try Brush and Screenshot, then Pause and Stop from the button.
+**Please test:** drag the brush panel and colour box; open Tools from the button; try System, Dark and Light; check how faint the button looks in a recording.

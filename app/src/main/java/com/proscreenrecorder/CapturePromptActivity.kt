@@ -37,6 +37,8 @@ class CapturePromptActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         config = RecordConfig.load(this)
+        // A rebuilt screen already has its request open; asking again would stack a second one.
+        if (savedInstanceState != null) return
         val wanted = buildList {
             if (config.audio.usesMic || config.audio.usesSystem) add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)

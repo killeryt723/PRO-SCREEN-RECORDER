@@ -125,7 +125,7 @@ fun RecordScreen(
         }
         val context = LocalContext.current
         GlowCard {
-            var hide by remember { mutableStateOf(FloatingState.hideWhileRecording(context)) }
+            var hide by remember(FloatingState.configVersion) { mutableStateOf(FloatingState.hideWhileRecording(context)) }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -37,6 +37,14 @@ import kotlin.math.hypot
 object FloatingState {
     var active by mutableStateOf(false)
 
+    /** Goes up when the tools sheet changes a setting, so the app reads it again. */
+    var configVersion by mutableStateOf(0)
+        private set
+
+    fun configChanged() {
+        configVersion++
+    }
+
     /** Lets the bubble get out of the way just before the first frame is captured. */
     var beforeCapture: (() -> Unit)? = null
 
@@ -86,6 +94,10 @@ class FloatingControlsService : Service() {
     private var menuFor = ""
     private var closer: View? = null
     private var brush: BrushOverlay? = null
+    private var tools: ToolsOverlay? = null
+    private var toolsFor = ""
+    private var screenshots: Screenshots? = null
+    private var wasRecording = false
     private var onRight = true
     private var resting = false
     private var dragging = false
@@ -218,14 +230,17 @@ class FloatingControlsService : Service() {
     private fun refresh() {
         val view = bubble ?: return
         val recording = RecorderState.recording || starting
-        if (!RecorderState.recording) closeBrush()
+        // Drawings belong to the recording they were made in.
+        if (wasRecording && !RecorderState.recording) closeBrush()
+        wasRecording = RecorderState.recording
         if (menu != null && menuFor != menuKind()) closeMenu()
+        if (tools != null && toolsFor != menuKind()) tools?.close()
 
         // Without permission for the notification the button is the only way to stop, so keep it.
         val noNotification = Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         val hidden = recording && FloatingState.hideWhileRecording(this) && !noNotification
-        view.visibility = if (hidden || menu != null) View.INVISIBLE else View.VISIBLE
+        view.visibility = if (hidden || menu != null || tools != null) View.INVISIBLE else View.VISIBLE
 
         if (recording && !resting) {
             view.background = circle(Color.parseColor("#E6222426"))
@@ -239,7 +254,14 @@ class FloatingControlsService : Service() {
             face.setImageResource(if (recording) R.drawable.ic_record else R.drawable.ic_video)
             face.setColorFilter(if (recording) Color.parseColor("#FFFF8A8A") else Color.WHITE)
         }
-        view.alpha = if (shooting) 0f else if (resting) 0.55f else 1f
+        // While recording the button is in the video, so it is mostly see-through: easy to find
+        // by eye, faint in the footage.
+        view.alpha = when {
+            shooting -> 0f
+            recording -> if (resting) RESTING_REC_ALPHA else REC_ALPHA
+            resting -> 0.55f
+            else -> 1f
+        }
         if (!dragging) {
             val size = dp(SIZE)
             val tuck = if (resting) size / 2 else 0
@@ -268,7 +290,7 @@ class FloatingControlsService : Service() {
                 },
                 Item(R.drawable.ic_stop, "Stop", red) { send(RecorderService.STOP) },
                 Item(R.drawable.ic_brush, "Brush", orange) { openBrush() },
-                Item(R.drawable.ic_menu_tools, "Tools", orange) { openApp(3) },
+                Item(R.drawable.ic_menu_tools, "Tools", orange) { openTools() },
             )
         }
         return listOf(
@@ -279,7 +301,7 @@ class FloatingControlsService : Service() {
                     startActivity(Intent(this, CapturePromptActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             },
-            Item(R.drawable.ic_menu_tools, "Tools", orange) { openApp(3) },
+            Item(R.drawable.ic_menu_tools, "Tools", orange) { openTools() },
             Item(R.drawable.ic_home, "Home", orange) { openApp(0) },
             Item(R.drawable.ic_settings, "Settings", orange) { openApp(4) },
         )
@@ -306,6 +328,7 @@ class FloatingControlsService : Service() {
         val cy = (params.y + dp(SIZE) / 2).coerceIn(radius + item, screenHeight - radius - item)
         val side = if (onRight) -1 else 1
         val layer = FrameLayout(this)
+        if (recording) layer.alpha = 0.7f
         if (!recording) layer.setBackgroundColor(Color.parseColor("#80000000"))
         layer.setOnClickListener { closeMenu() }
 
@@ -319,7 +342,7 @@ class FloatingControlsService : Service() {
 
         val centre = TextView(this).apply {
             gravity = Gravity.CENTER
-            setTextColor(if (recording) Color.WHITE else Color.WHITE)
+            setTextColor(Color.WHITE)
             textSize = if (recording) 11f else 20f
             text = if (recording) DateUtils.formatElapsedTime(RecorderState.elapsedMs() / 1000) else "\u2715"
             if (recording) background = circle(Color.parseColor("#E6222426"))
@@ -393,9 +416,41 @@ class FloatingControlsService : Service() {
         brush?.close()
     }
 
+    private fun openTools() {
+        tools?.close()
+        toolsFor = menuKind()
+        tools = ToolsOverlay(
+            this, wm, darkLook(),
+            onScreenshot = {
+                val shots = screenshots ?: Screenshots(this, wm).also { screenshots = it }
+                shots.take { show ->
+                    shooting = !show
+                    refresh()
+                }
+            },
+            onBrush = { openBrush() },
+            onOpenApp = { openApp(it) },
+        ) {
+            tools = null
+            refresh()
+        }
+        refresh()
+    }
+
+    /** The same light or dark choice as the app. */
+    private fun darkLook(): Boolean {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        return when (getSharedPreferences("theme", MODE_PRIVATE).getString("mode", null)) {
+            "DARK" -> true
+            "LIGHT" -> false
+            else -> night
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         closeMenu()
+        tools?.close()
         brush?.rotated()
         refresh()
     }
@@ -404,6 +459,8 @@ class FloatingControlsService : Service() {
         main.removeCallbacksAndMessages(null)
         FloatingState.beforeCapture = null
         closeBrush()
+        tools?.close()
+        screenshots?.close()
         closeMenu()
         hideCloser()
         bubble?.let { runCatching { wm.removeView(it) } }
@@ -415,6 +472,8 @@ class FloatingControlsService : Service() {
     companion object {
         private const val ACTION_STOP = "stop_floating"
         private const val SIZE = 52
+        private const val REC_ALPHA = 0.35f
+        private const val RESTING_REC_ALPHA = 0.3f
 
         fun start(context: Context) {
             context.startService(Intent(context, FloatingControlsService::class.java))

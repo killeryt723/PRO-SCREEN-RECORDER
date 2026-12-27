@@ -1,9 +1,7 @@
 package com.proscreenrecorder.record
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -11,16 +9,15 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.Point
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -30,7 +27,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import com.proscreenrecorder.R
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -177,24 +173,28 @@ class BrushOverlay(
     private val main = Handler(Looper.getMainLooper())
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
-    private val screenWidth get() = context.resources.displayMetrics.widthPixels
-    private val screenHeight get() = context.resources.displayMetrics.heightPixels
+    private val screenWidth get() = fullScreen(context, wm).width
+    private val screenHeight get() = fullScreen(context, wm).height
     private val dark = Color.parseColor("#F21C1E1F")
 
     private val sheet = Sheet(context) { main.post { mark() } }
     private val toolButtons = mutableMapOf<Tool, View>()
     private lateinit var undo: View
-    private val panel: FrameLayout
+    private val panel: DragFrame
     private val panelParams: WindowManager.LayoutParams
     private var colors: View? = null
-    private var banner: View? = null
+    private val screenshots = Screenshots(context, wm)
     private var open = true
 
     init {
         wm.addView(sheet, overlayParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
         panel = buildPanel()
         val width = dp(PANEL_WIDTH)
-        panelParams = overlayParams(width, WindowManager.LayoutParams.WRAP_CONTENT, (screenWidth - width) / 2, screenHeight * 18 / 100)
+        val at = panelAt ?: Point((screenWidth - width) / 2, screenHeight * 18 / 100)
+        panelParams = overlayParams(
+            width, WindowManager.LayoutParams.WRAP_CONTENT,
+            at.x.coerceIn(0, maxOf(0, screenWidth - width)), at.y.coerceIn(0, maxOf(0, screenHeight - dp(130))),
+        )
         wm.addView(panel, panelParams)
         mark()
     }
@@ -213,8 +213,7 @@ class BrushOverlay(
         setOnClickListener { action() }
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun buildPanel(): FrameLayout {
+    private fun buildPanel(): DragFrame {
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = round(dark, 18)
@@ -247,30 +246,10 @@ class BrushOverlay(
             contentDescription = "Close brush"
             setOnClickListener { close() }
         }
-        val whole = FrameLayout(context)
+        // Dragging anywhere on the panel moves it; it stays where it is dropped.
+        val whole = DragFrame(context, wm) { x, y -> panelAt = Point(x, y) }
         whole.addView(rows, FrameLayout.LayoutParams(dp(236), FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
         whole.addView(close, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END))
-        // The gap around the buttons is a handle for moving the panel out of the way.
-        var downX = 0f
-        var downY = 0f
-        var fromX = 0
-        var fromY = 0
-        rows.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    fromX = panelParams.x
-                    fromY = panelParams.y
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    panelParams.x = (fromX + event.rawX - downX).toInt().coerceIn(0, maxOf(0, screenWidth - dp(PANEL_WIDTH)))
-                    panelParams.y = (fromY + event.rawY - downY).toInt().coerceIn(0, screenHeight - dp(130))
-                    wm.updateViewLayout(whole, panelParams)
-                }
-            }
-            true
-        }
         return whole
     }
 
@@ -356,12 +335,30 @@ class BrushOverlay(
         box.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         box.addView(thickness, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)))
         val width = minOf(dp(330), screenWidth - dp(16))
-        val params = overlayParams(width, WindowManager.LayoutParams.WRAP_CONTENT, (screenWidth - width) / 2, -0).apply {
-            gravity = Gravity.BOTTOM or Gravity.START
-            y = dp(56)
+        val frame = DragFrame(
+            context, wm,
+            exempt = { event -> Rect().also { thickness.getHitRect(it) }.contains(event.x.toInt(), event.y.toInt()) },
+        ) { x, y -> colorsAt = Point(x, y) }
+        frame.addView(box)
+        box.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val at = colorsAt ?: Point((screenWidth - width) / 2, screenHeight - box.measuredHeight - dp(56))
+        wm.addView(
+            frame,
+            overlayParams(
+                width, WindowManager.LayoutParams.WRAP_CONTENT,
+                at.x.coerceIn(0, maxOf(0, screenWidth - width)),
+                at.y.coerceIn(0, maxOf(0, screenHeight - box.measuredHeight)),
+            ),
+        )
+        // Opening the full palette makes the box taller; keep all of it on screen.
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val params = frame.layoutParams as WindowManager.LayoutParams
+            if (params.y + frame.height > screenHeight) frame.post { if (frame.isAttachedToWindow) frame.move(params.x, params.y) }
         }
-        wm.addView(box, params)
-        colors = box
+        colors = frame
     }
 
     private fun closeColors() {
@@ -371,90 +368,17 @@ class BrushOverlay(
 
     /** Saves what the recording currently sees, without the tool panel. */
     private fun screenshot() {
-        val grab = FloatingState.screenshot ?: return
         closeColors()
-        closeBanner()
-        panel.visibility = View.INVISIBLE
-        bubbleVisible(false)
-        main.postDelayed({
-            grab { bitmap ->
-                main.post {
-                    if (open) panel.visibility = View.VISIBLE
-                    bubbleVisible(true)
-                    val saved = bitmap?.let { runCatching { save(it) }.getOrNull() }
-                    if (saved != null && open) {
-                        showBanner(saved)
-                    } else if (saved == null) {
-                        Toast.makeText(context, "Screenshot failed", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }, 250)
-    }
-
-    private fun save(bitmap: Bitmap): Uri {
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "PSR_${System.currentTimeMillis()}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ProScreenRecorder")
+        screenshots.take { show ->
+            if (open) panel.visibility = if (show) View.VISIBLE else View.INVISIBLE
+            bubbleVisible(show)
         }
-        val resolver = context.contentResolver
-        val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-        resolver.openOutputStream(uri)!!.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        return uri
-    }
-
-    private fun showBanner(uri: Uri) {
-        fun start(intent: Intent) {
-            runCatching {
-                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }.onFailure { Toast.makeText(context, "No app can open this", Toast.LENGTH_SHORT).show() }
-        }
-        fun view() = start(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/png"))
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = round(Color.WHITE, 16)
-            setPadding(dp(14), dp(10), dp(14), dp(6))
-            elevation = dp(8).toFloat()
-        }
-        val title = TextView(context).apply {
-            text = "Screenshot saved\nTap to view"
-            setTextColor(Color.BLACK)
-            textSize = 14f
-            setOnClickListener { view() }
-        }
-        val actions = LinearLayout(context)
-        fun action(icon: Int, label: String, run: () -> Unit) = actions.addView(
-            button(icon, label) { run() }.apply { setColorFilter(Color.DKGRAY) },
-            LinearLayout.LayoutParams(0, dp(44), 1f),
-        )
-        action(R.drawable.ic_share, "Share") {
-            val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            start(Intent.createChooser(send, "Share screenshot"))
-        }
-        action(R.drawable.ic_edit, "Edit") {
-            start(Intent(Intent.ACTION_EDIT).setDataAndType(uri, "image/png").addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
-        }
-        action(R.drawable.ic_delete, "Delete") {
-            context.contentResolver.delete(uri, null, null)
-            closeBanner()
-        }
-        box.addView(title)
-        box.addView(actions)
-        val width = screenWidth - dp(16)
-        wm.addView(box, overlayParams(width, WindowManager.LayoutParams.WRAP_CONTENT, dp(8), dp(32)))
-        banner = box
-        main.postDelayed({ if (banner === box) closeBanner() }, 5000)
-    }
-
-    private fun closeBanner() {
-        banner?.let { runCatching { wm.removeView(it) } }
-        banner = null
     }
 
     fun rotated() {
         closeColors()
+        panelAt = null
+        colorsAt = null
         panelParams.x = maxOf(0, (screenWidth - dp(PANEL_WIDTH)) / 2)
         panelParams.y = screenHeight * 18 / 100
         if (open) wm.updateViewLayout(panel, panelParams)
@@ -464,7 +388,7 @@ class BrushOverlay(
         if (!open) return
         open = false
         closeColors()
-        closeBanner()
+        screenshots.close()
         runCatching { wm.removeView(panel) }
         runCatching { wm.removeView(sheet) }
         closed()
@@ -472,5 +396,9 @@ class BrushOverlay(
 
     private companion object {
         const val PANEL_WIDTH = 248
+
+        // Where the owner left the panels, remembered while the floating button runs.
+        private var panelAt: Point? = null
+        private var colorsAt: Point? = null
     }
 }
