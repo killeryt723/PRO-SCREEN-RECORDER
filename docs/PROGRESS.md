@@ -1,5 +1,20 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 27 December 2026, floating button fixes (v0.4.0-test.10)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- Owner's report on test.9: Screenshot unusable without recording; Home and Settings in the floating
+  menu do nothing; Record sometimes does nothing; selected brush colour not visible.
+- Screenshot now works without recording (one-time Android permission, short foreground service).
+  Colour button shows the selected colour. A stale permission screen can no longer swallow Record.
+- Home/Settings could **not** be reproduced: test.9 passes on an Android 16 emulator too. Likely the
+  phone's own block on opening screens from the background (not confirmed). The app now says what to
+  allow when no screen appears, and the Record tab links to App info.
+- New CI check of the floating button on Android 16. Full suite passed.
+- Admin app: not extended yet; scope to be agreed (launcher name/icon need a new APK; an offline
+  phone model that rewrites and builds the app is not feasible).
+
 ## 27 December 2026, panels, tools sheet, themes (v0.4.0-test.9)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
