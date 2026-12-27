@@ -1,5 +1,23 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 27 December 2026, panels, tools sheet, themes (v0.4.0-test.9)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- Brush panel and colour box drag from anywhere and stay where dropped.
+- "Tools" in the floating button opens a sheet over the screen (Screenshot, Brush, Videos, Device and
+  recording settings). Screenshot works only while recording.
+- Videos: "Unsave" moves an app-saved video back to the Gallery; nothing is deleted.
+- Mode is System, Dark or Light. Dark is one plain look; themes apply in light mode only. Removed Sunset
+  Ember, Royal Gold, Neon Hex, Neon Edge, Soft Cloud, Soft Night; added Soft Neon.
+- Floating button is about 65-70% transparent while recording. Home cleaned up; phone drawn in 3D.
+- Recorder encoding and audio code unchanged.
+- Checks added to CI: gitleaks over the whole history (no leaks found) and a jscpd duplicate report
+  (9 small clones, 0.95% of Kotlin lines, left as they are). knip, madge, vite-bundle-visualizer,
+  react-scan, lighthouse and autocannon are JavaScript/web tools and do not apply to this Android app.
+- Release run 52065529223 passed. Known failure in it: portrait720, audio and video out of sync for part
+  of the recording (two of 14 sync marks off).
+
 ## 27 December 2026, floating button and brush (v0.4.0-test.8)
 
 **Stable release readiness: not ready.** Physical-phone verification: **pending**.
