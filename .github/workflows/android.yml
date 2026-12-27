@@ -10,7 +10,25 @@ permissions:
   contents: write
 
 jobs:
+  # Source checks that need no signing key and no write access.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Scans the whole Git history; --redact keeps any finding's value out of the log.
+      - name: Secret scan (gitleaks git)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact --verbose
+      - name: Duplicate code report (jscpd)
+        continue-on-error: true
+        run: npx --yes jscpd@4.0.5 app/src/main admin/src/main scripts
   build:
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

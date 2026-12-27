@@ -128,21 +128,30 @@ time.sleep(1)
 shell(f"am start -n {PKG}/.MainActivity")
 film.wait()
 adb("pull", "/sdcard/splash.mp4", "shots/0_splash.mp4")
-# The four neon themes: two frames each on Home, then back to the default.
-for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
+# Every theme on Home in light mode, then the one plain dark look.
+for theme in ["arctic", "midnight", "graphite", "ocean", "aurora", "lavender", "softneon"]:
     shell(f"am force-stop {PKG}")
-    put_prefs("theme", f'<string name="id">{theme}</string>')
+    put_prefs("theme", f'<string name="id">{theme}</string><string name="mode">LIGHT</string>')
     open_tab(0)
     shot(f"6_{theme}")
-    time.sleep(1)
-    shot(f"6_{theme}_later")
+    if theme == "softneon":
+        time.sleep(1.5)
+        shot(f"6_{theme}_later")
+for tab, name in [(0, "home"), (1, "videos"), (2, "record"), (4, "settings")]:
+    shell(f"am force-stop {PKG}")
+    put_prefs("theme", '<string name="id">softneon</string><string name="mode">DARK</string>')
+    open_tab(tab)
+    shot(f"6_dark_{name}")
+# The phone on Home turns: two frames, then a third at another angle.
+for i in range(3):
+    time.sleep(1.7)
+    shot(f"6_phone_{i}")
 shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
 shell("settings put global animator_duration_scale 0")
-# A neon theme must move when animations are on; two identical frames mean it does not.
-for theme in ["neonhex", "neonhex_light", "neonedge", "neonedge_light"]:
-    with open(f"shots/6_{theme}.png", "rb") as a, open(f"shots/6_{theme}_later.png", "rb") as b:
-        if a.read() == b.read():
-            sys.exit(f"Theme {theme} did not animate")
+# Soft Neon must move when animations are on; two identical frames mean it does not.
+with open("shots/6_softneon.png", "rb") as a, open("shots/6_softneon_later.png", "rb") as b:
+    if a.read() == b.read():
+        sys.exit("Theme softneon did not animate")
 # Elastic scrolling: hold a downward drag at the top, and look again after letting go.
 open_tab(0)
 drag = subprocess.Popen(["adb", "shell", "input swipe 540 700 540 1900 4000"])
@@ -466,10 +475,13 @@ def library():
                  and digest(f"run-as {PKG} sha256sum 'files/recordings/{before[0]}'") == original):
         return
     open_tab(1)
-    tap("Saved in App")
-    tap("Move")
+    shot("2_videos_in_app")
+    tap("Unsave")
+    time.sleep(1)
+    shot("2_videos_unsave_dialog")
+    tap("Unsave")
     time.sleep(5)
-    if not check("Move to Gallery moves it back, identical",
+    if not check("Unsave moves it back to the Gallery, identical",
                  not app_files() and gallery_files() == before
                  and digest(f"sha256sum '{GALLERY}/{before[0]}'") == original):
         return
@@ -578,6 +590,44 @@ def sharp_and_bubble():
     drag(100, 800, 250, 850)
     brush_button(4, 1)  # undo
     shot("8_brush_after_undo")
+
+    def windows_at():
+        """Top-left corners of this app's overlay windows."""
+        blocks = re.split(r"\n(?=  Window #)", shell("dumpsys window windows"))
+        found = []
+        for b in blocks:
+            if "APPLICATION_OVERLAY" in b and f"package={PKG} " in b:
+                m = re.search(r" frame=\[(-?\d+),(-?\d+)\]", b) or re.search(r"mFrame=\[(-?\d+),(-?\d+)\]", b)
+                if m:
+                    found.append(tuple(map(int, m.groups())))
+        return found
+
+    # The panel is dragged by one of its buttons (the pen), stays where dropped, and comes back.
+    before_drag = windows_at()
+    pen = (left + 30 * d, panel + 44 * d)
+    drag(pen[0], pen[1], pen[0], pen[1] + 250)
+    shot("8_brush_panel_moved")
+    after_drag = windows_at()
+    moved = set(after_drag) - set(before_drag)
+    report.append(f"brush panel drag: {before_drag} -> {after_drag}\n")
+    if moved:
+        report.append("PASS: the brush panel can be dragged from a button and stays there\n")
+    else:
+        problems.append("the brush panel did not move when dragged")
+    drag(pen[0], pen[1] + 250, pen[0], pen[1])
+    brush_button(2, 1)  # colours
+    time.sleep(1)
+    before_drag = windows_at()
+    swatch_y = max(y for _, y in before_drag)
+    drag(w / 2 - 80, swatch_y + 6 * d, w / 2 - 80, swatch_y - 300)
+    shot("8_brush_colours_moved")
+    after_drag = windows_at()
+    report.append(f"colour box drag: {before_drag} -> {after_drag}\n")
+    if set(after_drag) - set(before_drag):
+        report.append("PASS: the colour box can be dragged\n")
+    else:
+        problems.append("the colour box did not move when dragged")
+    brush_button(2, 1)  # close the colours
     before = shell("ls /sdcard/Pictures/ProScreenRecorder 2>/dev/null; true")
     brush_button(1, 1)  # screenshot
     time.sleep(2)
@@ -599,7 +649,38 @@ def sharp_and_bubble():
     shot("8_menu_paused")
     at(*spots["top"], wait=3)  # Resume
     open_menu()
+    at(*spots["bottom"], wait=2)  # Tools, over whatever is on screen
+    shot("8_tools_recording")
+    at(w / 2, 150)  # outside the sheet closes it
+    open_menu()
     at(*spots["upper"], wait=10)  # Stop
+    open_menu()
+    at(*spots["upper"], wait=2)  # Tools while idle
+    shot("8_tools_idle")
+    if PKG in shell("dumpsys activity activities | grep -i ResumedActivity"):
+        problems.append("Tools opened the app instead of a panel over the screen")
+    else:
+        report.append("PASS: Tools opens a panel over the screen without opening the app\n")
+
+    def sheet_bottom():
+        blocks = re.split(r"\n(?=  Window #)", shell("dumpsys window windows"))
+        ends = [int(m.group(1)) for blk in blocks if "APPLICATION_OVERLAY" in blk and f"package={PKG} " in blk
+                for m in [re.search(r" frame=\[-?\d+,-?\d+\]\[\d+,(\d+)\]", blk)] if m]
+        return max(ends, default=h)
+
+    # "Hide button while recording" is the second row from the bottom of the sheet.
+    row = sheet_bottom() - 94 * d
+    at(w / 2, row)
+    shot("8_tools_toggled")
+    on = 'name="hide" value="true"' in shell(f"run-as {PKG} cat shared_prefs/bubble.xml; true")
+    at(w / 2, row)
+    off = 'name="hide" value="false"' in shell(f"run-as {PKG} cat shared_prefs/bubble.xml; true")
+    if on and off:
+        report.append("PASS: a setting can be changed in the tools panel\n")
+    else:
+        problems.append(f"the tools panel did not change a setting (on {on}, off {off})")
+    at(w / 2, 150)
+    time.sleep(4)
     open_menu()
     at(*spots["lower"], wait=4)  # Home
     if PKG in shell("dumpsys activity activities | grep -i ResumedActivity"):
@@ -651,16 +732,6 @@ adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
 shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
 time.sleep(5)
 report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
-# Turn animations on to film the rotating phone, and try both Soft themes.
-shell("settings put global animator_duration_scale 1")
-for theme in ["soft", "softnight"]:
-    shell(f"am force-stop {PKG}")
-    put_prefs("theme", f'<string name="id">{theme}</string>')
-    open_tab(0)
-    shot(f"9_{theme}")
-    time.sleep(2)
-    shot(f"9_{theme}_later")
-shell("settings put global animator_duration_scale 0")
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")

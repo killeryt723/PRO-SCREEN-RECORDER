@@ -4,16 +4,9 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.scale
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,11 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -69,22 +60,31 @@ private val Teal = Color(0xFF0E8F83)
 @Composable
 fun TintCard(accent: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = LocalPreset.current
+    if (p.effect != Effect.NONE) {
+        NeonCard(modifier, p) { content() }
+        return
+    }
     val base = p.surface.compositeOver(p.backgroundTop)
+    if (p.plain) {
+        Column(modifier.fillMaxWidth().clip(p.shape).background(base).padding(16.dp)) { content() }
+        return
+    }
     Column(
         modifier.fillMaxWidth()
             .shadow(p.glow.dp, p.shape, ambientColor = accent, spotColor = accent)
             .clip(p.shape)
             .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.16f).compositeOver(base), base)))
-            .border(1.dp, accent.copy(alpha = if (p.soft) 0f else 0.35f), p.shape)
+            .border(1.dp, accent.copy(alpha = 0.35f), p.shape)
             .padding(16.dp),
     ) { content() }
 }
 
 @Composable
 private fun IconTile(@DrawableRes icon: Int, accent: Color, size: Int) {
+    val plain = LocalPreset.current.plain
     Box(
         Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp))
-            .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.25f), accent))),
+            .background(Brush.linearGradient(listOf(if (plain) accent else lerp(accent, Color.White, 0.25f), accent))),
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(icon), null, Modifier.size((size / 2).dp), tint = Color.White) }
 }
@@ -123,9 +123,10 @@ private fun FeatureCard(
 
 @Composable
 fun GradientButton(text: String, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
+    val shade = if (LocalPreset.current.plain) accent else lerp(accent, Color.Black, 0.18f)
     Box(
         Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
-            .background(Brush.horizontalGradient(listOf(accent, lerp(accent, Color.Black, 0.18f))))
+            .background(Brush.horizontalGradient(listOf(accent, shade)))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
@@ -141,48 +142,7 @@ private fun Spec(label: String, value: String, modifier: Modifier) {
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** A phone that turns slowly on the spot; stands still when the phone has animations turned off. */
-@Composable
-private fun PhoneArt(accent: Color) {
-    val angle = if (motionAllowed() && !RecorderState.recording) {
-        rememberInfiniteTransition(label = "phone").animateFloat(
-            0f, 360f, infiniteRepeatable(tween(9_000, easing = LinearEasing)), label = "turn",
-        )
-    } else {
-        null
-    }
-    Canvas(
-        Modifier.size(64.dp, 132.dp).graphicsLayer {
-            rotationY = angle?.value ?: 0f
-            cameraDistance = 14f * density
-        },
-    ) {
-        val r = CornerRadius(12.dp.toPx())
-        drawRoundRect(Color(0xFF10151F), cornerRadius = r)
-        val inset = 4.dp.toPx()
-        val inner = Size(size.width - inset * 2, size.height - inset * 2)
-        if ((angle?.value ?: 0f) in 90f..270f) {
-            // The back of the phone, with its cameras.
-            drawRoundRect(
-                Brush.linearGradient(listOf(lerp(accent, Color.Black, 0.55f), lerp(accent, Color.Black, 0.2f))),
-                Offset(inset / 2, inset / 2), Size(size.width - inset, size.height - inset), r,
-            )
-            for (i in 0..1) {
-                val at = Offset(size.width - 18.dp.toPx(), (18 + i * 17).dp.toPx())
-                drawCircle(Color(0xFF10151F), 7.dp.toPx(), at)
-                drawCircle(accent, 3.dp.toPx(), at)
-            }
-        } else {
-            drawRoundRect(
-                Brush.linearGradient(listOf(Color(0xFF07121F), accent, Color(0xFF07121F))),
-                Offset(inset, inset), inner, CornerRadius(9.dp.toPx()),
-            )
-            drawCircle(Color.Black, 2.5.dp.toPx(), Offset(size.width / 2, 10.dp.toPx()))
-        }
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -201,42 +161,37 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
                     Text("Pro Screen", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
                     Text("RECORDER", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = p.primary, letterSpacing = 3.sp)
                 }
-                Text(
-                    if (RecorderState.recording) "● " + if (RecorderState.paused) "Paused" else "Recording" else "Offline ready",
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.border(1.dp, p.primary.copy(alpha = 0.5f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+                if (RecorderState.recording) {
+                    Text(
+                        "● " + if (RecorderState.paused) "Paused" else "Recording",
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.border(1.dp, p.primary.copy(alpha = 0.5f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
             }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
         Updater.available?.let { GlowCard { UpdatePanel() } }
-        TintCard(Orange) {
-            Text("EXPERIMENTAL BUILD", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-            Text(
-                "Not a stable release. Sound may drop briefly or fall out of step when the screen " +
-                    "rotates. Real phones, microphone and single app capture are not yet verified. " +
-                    "Keep a separate copy of anything important.",
-                fontSize = 13.sp,
-            )
-        }
         TintCard(Teal) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_phone), null, tint = p.primary)
                 Spacer(Modifier.width(10.dp))
                 Text("MY DEVICE", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp, color = p.primary)
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                PhoneArt(p.primary)
+            Phone3D(p.primary, Modifier.fillMaxWidth().height(190.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spec("Model", device.model, Modifier.fillMaxWidth())
                 listOf(
-                    listOf("Model" to device.model, "CPU" to device.cpu, "RAM" to device.ram),
-                    listOf("Display" to device.display, "Refresh" to device.refresh, "OS" to device.os),
-                ).forEach { column ->
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        column.forEach { (label, value) -> Spec(label, value, Modifier.fillMaxWidth()) }
+                    ("Display" to device.display) to ("Refresh" to device.refresh),
+                    ("CPU" to device.cpu) to ("OS" to device.os),
+                ).forEach { (left, right) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spec(left.first, left.second, Modifier.weight(1f))
+                        Spec(right.first, right.second, Modifier.weight(1f))
                     }
                 }
+                Spec("RAM", device.ram, Modifier.fillMaxWidth())
             }
         }
         FeatureCard(
@@ -268,9 +223,14 @@ fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
         Modifier.fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
-            .shadow(16.dp, shape, clip = false, ambientColor = p.primary, spotColor = p.primary)
+            .shadow(if (p.plain) 0.dp else 16.dp, shape, clip = false, ambientColor = p.primary, spotColor = p.primary)
             .background(p.surface.compositeOver(p.backgroundTop), shape)
-            .border(1.dp, Brush.linearGradient(listOf(p.secondary, p.primary.copy(alpha = 0.2f), p.secondary)), shape)
+            .border(
+                1.dp,
+                if (p.plain) SolidColor(Color.Transparent)
+                else Brush.linearGradient(listOf(p.secondary, p.primary.copy(alpha = 0.2f), p.secondary)),
+                shape,
+            )
             .height(68.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -286,11 +246,15 @@ fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
                 if (i == 2) {
                     Box(
                         Modifier.offset(y = (-6).dp).scale(scale).size(56.dp)
-                            .shadow(14.dp, CircleShape, ambientColor = p.secondary, spotColor = p.primary)
-                            .background(Brush.linearGradient(listOf(p.primary, lerp(p.primary, Purple, 0.6f))), CircleShape)
+                            .shadow(if (p.plain) 0.dp else 14.dp, CircleShape, ambientColor = p.secondary, spotColor = p.primary)
+                            .background(
+                                if (p.plain) SolidColor(p.primary)
+                                else Brush.linearGradient(listOf(p.primary, lerp(p.primary, Purple, 0.6f))),
+                                CircleShape,
+                            )
                             .border(2.dp, p.secondary, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(painterResource(icon), "Record", Modifier.size(30.dp), tint = Color.White) }
+                    ) { Icon(painterResource(icon), "Record", Modifier.size(30.dp), tint = if (p.plain) p.onPrimary else Color.White) }
                 } else {
                     Box(Modifier.clip(CircleShape).background(pill).padding(horizontal = 14.dp, vertical = 3.dp)) {
                         Icon(painterResource(icon), null, Modifier.scale(scale), tint = color)

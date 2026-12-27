@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import com.proscreenrecorder.record.FloatingState
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderService
 import com.proscreenrecorder.ui.AppTheme
@@ -63,7 +64,7 @@ import com.proscreenrecorder.ui.Presets
 import com.proscreenrecorder.ui.SettingsScreen
 import com.proscreenrecorder.ui.ThemedBackground
 import com.proscreenrecorder.ui.ThemeMode
-import com.proscreenrecorder.ui.inMode
+import com.proscreenrecorder.ui.lookFor
 import com.proscreenrecorder.update.Updater
 
 class MainActivity : ComponentActivity() {
@@ -71,6 +72,14 @@ class MainActivity : ComponentActivity() {
 
     /** A tab the floating button asked for. */
     private var requestedTab by mutableStateOf<Int?>(null)
+
+    /** Counts returns to the app, to read again what may have changed outside it. */
+    private var resumes by mutableStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumes++
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -113,15 +122,12 @@ class MainActivity : ComponentActivity() {
         }
         var config by remember { mutableStateOf(RecordConfig.load(context)) }
         var mode by remember {
-            mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: ThemeMode.THEME)
+            // Earlier builds stored other choices; all of them now mean following the phone.
+            mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: ThemeMode.SYSTEM)
         }
+        LaunchedEffect(resumes, FloatingState.configVersion) { config = RecordConfig.load(context) }
         val systemDark = isSystemInDarkTheme()
-        val shown = when (mode) {
-            ThemeMode.THEME -> preset
-            ThemeMode.LIGHT -> preset.inMode(false)
-            ThemeMode.DARK -> preset.inMode(true)
-            ThemeMode.PHONE -> preset.inMode(systemDark)
-        }
+        val shown = preset.lookFor(mode, systemDark)
         LaunchedEffect(Unit) { Updater.checkDaily(context) }
         // Debug builds accept a start tab so CI can screenshot each screen.
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
@@ -219,7 +225,7 @@ class MainActivity : ComponentActivity() {
                                     PlayerScreen(target) { playing = null }
                                 }
                                 0 -> HomeScreen(config, { tab = 2 }, { tab = 2 }, { tab = 1 })
-                                1 -> LibraryScreen { playing = it }
+                                1 -> LibraryScreen(resumes) { playing = it }
                                 2 -> RecordScreen(config, ::update, ::start) { action ->
                                     startService(RecorderService.intent(context, action))
                                 }
@@ -229,6 +235,7 @@ class MainActivity : ComponentActivity() {
                                     onConfig = ::update,
                                     onPreset = { preset = it; prefs.edit().putString("id", it.id).apply() },
                                     mode = mode,
+                                    dark = shown.plain,
                                     onMode = { mode = it; prefs.edit().putString("mode", it.name).apply() },
                                     onDevice = { tab = 3 },
                                 )

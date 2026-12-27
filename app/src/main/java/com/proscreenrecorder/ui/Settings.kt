@@ -56,6 +56,8 @@ fun SettingsScreen(
     onPreset: (Preset) -> Unit,
     mode: ThemeMode,
     onMode: (ThemeMode) -> Unit,
+    /** True while the plain dark look is showing, where themes have no effect. */
+    dark: Boolean,
     onDevice: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -73,10 +75,15 @@ fun SettingsScreen(
         }
         Section("Audio", config.audio.label, open, toggle) { AudioOptions(config, onConfig) }
         Section("Appearance", "${preset.label} · ${mode.label}", open, toggle) {
-            Text("Light or dark", fontWeight = FontWeight.SemiBold)
+            Text("Mode", fontWeight = FontWeight.SemiBold)
             Chips(ThemeMode.entries, mode, { it.label }, onMode)
             Text("Theme", fontWeight = FontWeight.SemiBold)
             Chips(Presets, preview ?: preset, { it.label }) { preview = it }
+            Text(
+                "Themes are for light mode. Dark is one plain dark look without any lighting; " +
+                    "applying a theme switches to Light.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             TextButton(onClick = { onPreset(Presets[0]) }) { Text("Reset to default") }
         }
         Section("Device & performance", "Specs and encoder support", open, toggle) {
@@ -99,7 +106,7 @@ fun SettingsScreen(
         }
     }
     preview?.let { candidate ->
-        AppTheme(candidate) {
+        AppTheme(candidate.lightLook()) {
             AlertDialog(
                 onDismissRequest = { preview = null },
                 title = { Text(candidate.label) },
@@ -110,7 +117,13 @@ fun SettingsScreen(
                         Button(onClick = {}) { Text("Start Recording") }
                     }
                 },
-                confirmButton = { Button(onClick = { onPreset(candidate); preview = null }) { Text("Apply") } },
+                confirmButton = {
+                    Button(onClick = {
+                        onPreset(candidate)
+                        if (dark) onMode(ThemeMode.LIGHT)
+                        preview = null
+                    }) { Text("Apply") }
+                },
                 dismissButton = { TextButton(onClick = { preview = null }) { Text("Cancel") } },
             )
         }

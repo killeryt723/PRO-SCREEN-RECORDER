@@ -3,7 +3,6 @@ package com.proscreenrecorder.ui
 import android.net.Uri
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,7 +70,8 @@ fun Screen(title: String?, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Heading(text: String) = Text(text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+private fun Heading(text: String) =
+    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun Muted(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -90,7 +91,7 @@ private enum class LibraryFilter(val label: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LibraryScreen(onPlay: (Uri) -> Unit) {
+fun LibraryScreen(resumes: Int, onPlay: (Uri) -> Unit) {
     val context = LocalContext.current
     val library = remember { Library(context.applicationContext) }
     var items by remember { mutableStateOf<List<Recording>?>(null) }
@@ -100,7 +101,7 @@ fun LibraryScreen(onPlay: (Uri) -> Unit) {
     var delete by remember { mutableStateOf<Recording?>(null) }
     var rename by remember { mutableStateOf<Recording?>(null) }
     var move by remember { mutableStateOf<Recording?>(null) }
-    LaunchedEffect(LibraryOps.version, RecorderState.saving, RecorderState.recording) {
+    LaunchedEffect(LibraryOps.version, RecorderState.saving, RecorderState.recording, resumes) {
         items = withContext(Dispatchers.IO) { library.list() }
     }
     val visible = remember(items, query, sort, filter) {
@@ -172,28 +173,25 @@ fun LibraryScreen(onPlay: (Uri) -> Unit) {
                         Muted("${DateUtils.formatElapsedTime(r.durationMs / 1000)} · ${r.resolution}")
                         Muted(Formatter.formatFileSize(context, r.sizeBytes))
                     }
-                    IconButton(onClick = { rename = r }, enabled = idle) {
-                        Icon(painterResource(R.drawable.ic_rename), "Rename")
-                    }
                 }
                 Row {
                     TextButton(onClick = { onPlay(r.uri) }) { Text("Play") }
                     TextButton(onClick = { library.share(r) }) { Text("Share") }
                     TextButton(onClick = { delete = r }, enabled = idle) { Text("Delete") }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { rename = r }, enabled = idle) {
+                        Icon(painterResource(R.drawable.ic_rename), "Rename")
+                    }
                 }
                 when {
                     LibraryOps.busy == r.key -> OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
                         Text("Working…")
                     }
-                    r.savedInApp -> Button(
-                        onClick = { move = r },
-                        enabled = idle,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = SavedGreen, contentColor = Color.White),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_check), null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Saved in App")
+                    r.savedInApp -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_check), null, tint = SavedGreen)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Saved in App", color = SavedGreen, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { move = r }, enabled = idle) { Text("Unsave") }
                     }
                     else -> OutlinedButton(onClick = { move = r }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
                         Text("Save in App")
@@ -224,10 +222,11 @@ fun LibraryScreen(onPlay: (Uri) -> Unit) {
             ) { LibraryOps.run(r, "Saved in App") { library.saveInApp(r) } }
         } else {
             Confirm(
-                "Move to Gallery?",
-                "The video goes back to the Gallery (Movies/ProScreenRecorder) and is no longer kept in app-private storage.",
-                "Move", { move = null },
-            ) { LibraryOps.run(r, "Moved to Gallery") { library.moveToGallery(file) } }
+                "Unsave video?",
+                "Nothing is deleted. The video goes back to the Gallery (Movies/ProScreenRecorder) " +
+                    "and is no longer kept in app-private storage.",
+                "Unsave", { move = null },
+            ) { LibraryOps.run(r, "Unsaved: the video is in the Gallery") { library.moveToGallery(file) } }
         }
     }
     rename?.let { r ->
@@ -247,7 +246,7 @@ fun LibraryScreen(onPlay: (Uri) -> Unit) {
     }
 }
 
-private val SavedGreen = Color(0xFF1B7F3B)
+private val SavedGreen = Color(0xFF2E9E52)
 
 @Composable
 private fun Confirm(title: String, text: String, action: String, close: () -> Unit, run: () -> Unit) {
