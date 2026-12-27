@@ -64,10 +64,14 @@ internal class ToolsOverlay(
         )
         sheet.addView(header)
         val grid = LinearLayout(context)
-        action(grid, R.drawable.ic_shot, "Screenshot", RecorderState.recording) { close(); onScreenshot() }
+        // Anything that opens a screen runs before the sheet goes: Android 15 and later only
+        // allow it while one of the app's windows is showing.
+        action(grid, R.drawable.ic_shot, "Screenshot") {
+            if (RecorderState.recording) { close(); onScreenshot() } else { onScreenshot(); close() }
+        }
         action(grid, R.drawable.ic_brush, "Brush") { close(); onBrush() }
-        action(grid, R.drawable.ic_videos, "Videos") { close(); onOpenApp(1) }
-        action(grid, R.drawable.ic_phone, "Device") { close(); onOpenApp(3) }
+        action(grid, R.drawable.ic_videos, "Videos") { onOpenApp(1); close() }
+        action(grid, R.drawable.ic_phone, "Device") { onOpenApp(3); close() }
         sheet.addView(grid, spaced())
         settings.background = rounded(context, card, 16)
         settings.setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -102,9 +106,7 @@ internal class ToolsOverlay(
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
-    /** [usable] false greys the button; tapping it then explains why it cannot act yet. */
-    private fun action(grid: LinearLayout, icon: Int, name: String, usable: Boolean = true, run: () -> Unit) {
-        val shade = if (usable) ink else Color.argb(90, Color.red(soft), Color.green(soft), Color.blue(soft))
+    private fun action(grid: LinearLayout, icon: Int, name: String, run: () -> Unit) {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -113,13 +115,13 @@ internal class ToolsOverlay(
         }
         val image = ImageView(context).apply {
             setImageResource(icon)
-            setColorFilter(shade)
+            setColorFilter(ink)
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(card) }
         }
         column.addView(image, LinearLayout.LayoutParams(dp(54), dp(54)))
         column.addView(
-            label(name, 11f, if (usable) soft else shade).apply {
+            label(name, 11f, soft).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(0, dp(4), 0, 0)
@@ -152,7 +154,7 @@ internal class ToolsOverlay(
             FloatingState.configChanged()
             fill()
         }
-        row("All settings", "\u203a", soft) { close(); onOpenApp(4) }
+        row("All settings", "\u203a", soft) { onOpenApp(4); close() }
     }
 
     private fun row(name: String, value: String, valueColor: Int, run: () -> Unit) {

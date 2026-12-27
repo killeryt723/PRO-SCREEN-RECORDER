@@ -25,6 +25,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,7 +35,13 @@ import com.proscreenrecorder.R
 import kotlin.math.abs
 import kotlin.math.hypot
 
+/** Steps of a screenshot taken without a recording: what of this app may be on screen. */
+enum class ShotStage { ASKING, CAPTURING, DONE }
+
 object FloatingState {
+    /** Set while the floating button runs, so a screenshot can hide its windows. */
+    var shot: ((ShotStage) -> Unit)? = null
+
     var active by mutableStateOf(false)
 
     /** Goes up when the tools sheet changes a setting, so the app reads it again. */
@@ -211,6 +218,11 @@ class FloatingControlsService : Service() {
         view.contentDescription = "Recorder button"
         wm.addView(view, params)
         bubble = view
+        FloatingState.shot = { stage ->
+            shooting = stage != ShotStage.DONE
+            brush?.stage(stage)
+            refresh()
+        }
         FloatingState.beforeCapture = {
             starting = true
             closeMenu()
@@ -297,8 +309,10 @@ class FloatingControlsService : Service() {
             Item(R.drawable.ic_record, "Record", red) {
                 if (RecorderState.waiting) {
                     send(RecorderService.NOW)
-                } else if (!RecorderState.saving) {
-                    startActivity(Intent(this, CapturePromptActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } else if (RecorderState.saving) {
+                    Toast.makeText(this, "Still saving the last recording, try again in a moment", Toast.LENGTH_SHORT).show()
+                } else {
+                    startActivity(CapturePromptActivity.intent(this, screenshot = false))
                 }
             },
             Item(R.drawable.ic_menu_tools, "Tools", orange) { openTools() },
@@ -360,8 +374,10 @@ class FloatingControlsService : Service() {
                 elevation = dp(4).toFloat()
                 contentDescription = entry.label
                 setOnClickListener {
-                    closeMenu()
+                    // Act first: Android 15 and later only let an app open a screen from the
+                    // background while one of its windows is still showing.
                     entry.action()
+                    closeMenu()
                 }
             }
             place(button, cx + side * (spot.first * radius).toInt(), cy + (spot.second * radius).toInt())
@@ -458,6 +474,7 @@ class FloatingControlsService : Service() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         FloatingState.beforeCapture = null
+        FloatingState.shot = null
         closeBrush()
         tools?.close()
         screenshots?.close()
