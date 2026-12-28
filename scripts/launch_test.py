@@ -146,7 +146,7 @@ for name, ok in run(NEW, "new").items():
     lines.append(f"{'PASS' if ok else 'FAIL'}: Android 16: {name}")
     if not ok:
         failed.append(name)
-shell("settings put global animator_duration_scale 1")
+shell("settings put global animator_duration_scale 5")
 shell(f"am force-stop {PKG}")
 shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0")
 time.sleep(8)
