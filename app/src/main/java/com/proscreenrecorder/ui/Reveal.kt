@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -60,6 +61,10 @@ class Reveal {
             change()
             scope.launch {
                 try {
+                    // Drawing every card in the new colours takes a moment; start the circle after it,
+                    // or a slow phone skips most of the animation.
+                    withFrameNanos { }
+                    withFrameNanos { }
                     animate(0f, 1f, animationSpec = tween(650, easing = FastOutSlowInEasing)) { v, _ -> share = v }
                 } finally {
                     old = null
