@@ -107,6 +107,9 @@ private fun FeatureCard(
     action: String,
     onClick: () -> Unit,
 ) {
+    // The black and white theme keeps to its one blue.
+    val p = LocalPreset.current
+    val accent = if (p.effect == Effect.SOFT_BW) p.primary else accent
     TintCard(accent) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(icon, accent, 60)

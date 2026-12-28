@@ -117,17 +117,21 @@ def run(apk, label):
     # An update started inside the app opens it again. Installing the same file replaces the package.
     if label == "new":
         shell(f"am force-stop {PKG}")
+        shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0")
+        time.sleep(8)
+        shell("input keyevent HOME")
+        time.sleep(20)
         now = int(shell("date +%s")) * 1000
         xml = f"<?xml version='1.0' encoding='utf-8'?><map><long name='reopen' value='{now}' /></map>"
         shell(f"run-as {PKG} mkdir -p shared_prefs")
         subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/updates.xml'"],
                        input=xml.encode(), check=True)
-        shell("input keyevent HOME")
-        time.sleep(3)
         adb("install", "-r", apk)
         time.sleep(10)
         results["The app opens again after an in-app update"] = PKG in resumed()
         shot("L_after_update")
+        with open("shots/L_update_logcat.txt", "w") as out:
+            out.write(shell("logcat -d | grep -iE 'proscreen|MY_PACKAGE_REPLACED|Background activity' | tail -80; true"))
     return results
 
 
