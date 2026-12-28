@@ -440,6 +440,13 @@ def auto_shape(name, held, turn_after=0, record=14):
     rotate(PORTRAIT)
     shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
     time.sleep(6)
+    # The emulator can stay in landscape after the previous test, so turn it again with the app in front.
+    rotate(LANDSCAPE)
+    time.sleep(2)
+    rotate(PORTRAIT)
+    time.sleep(4)
+    if screen_is_landscape():
+        problems.append(f"{name}: test could not put the screen in portrait before Start")
     tap("START RECORDING")
     time.sleep(3)
     tap("Start now|Start")
