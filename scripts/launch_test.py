@@ -146,18 +146,6 @@ for name, ok in run(NEW, "new").items():
     lines.append(f"{'PASS' if ok else 'FAIL'}: Android 16: {name}")
     if not ok:
         failed.append(name)
-shell("settings put global animator_duration_scale 5")
-shell(f"am force-stop {PKG}")
-shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0")
-time.sleep(8)
-film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 8 /sdcard/reveal.mp4"])
-time.sleep(1)
-shell("input tap 942 279")
-time.sleep(2)
-shell("input tap 942 279")
-film.wait()
-adb("pull", "/sdcard/reveal.mp4", "shots/reveal.mp4")
-shot("T_home_light")
 print("\n".join(lines))
 with open("shots/launch.txt", "w") as out:
     out.write("\n".join(lines) + "\n")
