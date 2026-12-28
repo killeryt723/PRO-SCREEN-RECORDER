@@ -44,9 +44,35 @@ object Updater {
     fun testBuilds(context: Context) = prefs(context).getBoolean("test", true)
     fun setTestBuilds(context: Context, on: Boolean) = prefs(context).edit().putBoolean("test", on).apply()
 
-    fun checkDaily(context: Context) {
-        val last = prefs(context).getLong("checked", 0)
-        if (automatic(context) && System.currentTimeMillis() - last > 86_400_000L) check(context)
+    private var openedCheck = 0L
+
+    /** The version whose popup was closed; it is asked about again the next time the app starts. */
+    var dismissed by mutableStateOf("")
+        private set
+
+    fun dismiss() {
+        dismissed = available?.version.orEmpty()
+    }
+
+    /** Looks whenever the app is opened, but not again within ten minutes. */
+    fun checkOnOpen(context: Context) {
+        val now = System.currentTimeMillis()
+        if (!automatic(context) || now - openedCheck < 600_000L) return
+        openedCheck = now
+        check(context)
+    }
+
+    /** Debug builds only: lets CI look at the popup. */
+    fun pretend(version: String) {
+        openedCheck = System.currentTimeMillis()
+        available = Update(version, "Test notes", "https://invalid.example/x.apk", 1, "0")
+    }
+
+    /** True once, shortly after an update started from inside the app has been installed. */
+    fun takeReopen(context: Context): Boolean {
+        val started = prefs(context).getLong("reopen", 0)
+        prefs(context).edit().remove("reopen").apply()
+        return System.currentTimeMillis() - started in 0..1_800_000L
     }
 
     fun check(context: Context) {
@@ -59,7 +85,6 @@ object Updater {
                 {
                     available = it
                     status = if (it == null) "You have the newest version" else "Version ${it.version} is available"
-                    prefs(app).edit().putLong("checked", System.currentTimeMillis()).apply()
                 },
                 { status = "Could not check: ${it.message}" },
             )
@@ -149,6 +174,7 @@ object Updater {
                 check(got.equals(update.sha256, true)) { "the download is damaged (checksum differs)" }
                 verify(app, file)
                 status = "Verified. Confirm in Android's installer."
+                prefs(app).edit().putLong("reopen", System.currentTimeMillis()).commit()
                 val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 app.startActivity(
                     Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")

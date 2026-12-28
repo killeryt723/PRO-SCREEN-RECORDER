@@ -81,7 +81,15 @@ fun TintCard(accent: Color, modifier: Modifier = Modifier, content: @Composable 
 
 @Composable
 private fun IconTile(@DrawableRes icon: Int, accent: Color, size: Int) {
-    val plain = LocalPreset.current.plain
+    val p = LocalPreset.current
+    val plain = p.plain
+    if (p.effect == Effect.SOFT_BW) {
+        val shape = RoundedCornerShape((size / 4).dp)
+        Box(Modifier.size(size.dp).raised(p, shape, 4f), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size((size / 2).dp), tint = p.primary)
+        }
+        return
+    }
     Box(
         Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp))
             .background(Brush.linearGradient(listOf(if (plain) accent else lerp(accent, Color.White, 0.25f), accent))),
@@ -99,6 +107,9 @@ private fun FeatureCard(
     action: String,
     onClick: () -> Unit,
 ) {
+    // The black and white theme keeps to its one blue.
+    val p = LocalPreset.current
+    val accent = if (p.effect == Effect.SOFT_BW) p.primary else accent
     TintCard(accent) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(icon, accent, 60)
@@ -123,7 +134,17 @@ private fun FeatureCard(
 
 @Composable
 fun GradientButton(text: String, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
-    val shade = if (LocalPreset.current.plain) accent else lerp(accent, Color.Black, 0.18f)
+    val p = LocalPreset.current
+    if (p.effect == Effect.SOFT_BW) {
+        val shape = RoundedCornerShape(16.dp)
+        Box(
+            Modifier.fillMaxWidth().height(52.dp).raised(p, shape, 4f).clip(shape)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
+        return
+    }
+    val shade = if (p.plain) accent else lerp(accent, Color.Black, 0.18f)
     Box(
         Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
             .background(Brush.horizontalGradient(listOf(accent, shade)))
@@ -159,17 +180,26 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
                 IconTile(R.drawable.ic_record, p.primary, 44)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Pro Screen", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                    Text("RECORDER", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = p.primary, letterSpacing = 3.sp)
+                    val name = Profile.name
+                    Text(
+                        name.ifEmpty { "Pro Screen" }, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (name.isEmpty()) "RECORDER" else "PRO SCREEN RECORDER",
+                        fontWeight = FontWeight.ExtraBold, fontSize = if (name.isEmpty()) 13.sp else 10.sp,
+                        color = p.primary, letterSpacing = if (name.isEmpty()) 3.sp else 1.sp, maxLines = 1,
+                    )
                 }
                 if (RecorderState.recording) {
                     Text(
                         "● " + if (RecorderState.paused) "Paused" else "Recording",
                         fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.border(1.dp, p.primary.copy(alpha = 0.5f), CircleShape)
+                        modifier = Modifier.padding(end = 8.dp).border(1.dp, p.primary.copy(alpha = 0.5f), CircleShape)
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
+                ThemeToggle()
             }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }

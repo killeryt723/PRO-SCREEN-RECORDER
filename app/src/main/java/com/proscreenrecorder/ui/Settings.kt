@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +57,7 @@ fun SettingsScreen(
     onPreset: (Preset) -> Unit,
     mode: ThemeMode,
     onMode: (ThemeMode) -> Unit,
-    /** True while the plain dark look is showing, where themes have no effect. */
+    /** True while a dark look is showing. */
     dark: Boolean,
     onDevice: () -> Unit,
 ) {
@@ -67,6 +68,11 @@ fun SettingsScreen(
     fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     Screen("Settings") {
+        Section("Your name", Profile.name.ifEmpty { "Not set" }, open, toggle) {
+            var typed by remember { mutableStateOf(Profile.name) }
+            NameField(typed) { typed = it }
+            TextButton(onClick = { Profile.save(context, typed); open = null }) { Text("Save name") }
+        }
         Section("Capture mode", "${if (config.singleApp) "Single app" else "Full screen"} · ${config.orientation.label}", open, toggle) {
             CaptureOptions(config, onConfig)
         }
@@ -75,13 +81,20 @@ fun SettingsScreen(
         }
         Section("Audio", config.audio.label, open, toggle) { AudioOptions(config, onConfig) }
         Section("Appearance", "${preset.label} · ${mode.label}", open, toggle) {
-            Text("Mode", fontWeight = FontWeight.SemiBold)
-            Chips(ThemeMode.entries, mode, { it.label }, onMode)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Light / Dark", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                ThemeToggle()
+            }
+            if (mode == ThemeMode.SYSTEM) {
+                Text("Following the phone's setting", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                TextButton(onClick = { onMode(ThemeMode.SYSTEM) }) { Text("Follow the phone's setting") }
+            }
             Text("Theme", fontWeight = FontWeight.SemiBold)
             Chips(Presets, preview ?: preset, { it.label }) { preview = it }
             Text(
-                "Themes are for light mode. Dark is one plain dark look without any lighting; " +
-                    "applying a theme switches to Light.",
+                "Soft Black & White is white in light and black in dark. The other themes are for light mode; " +
+                    "applying one switches to Light.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = { onPreset(Presets[0]) }) { Text("Reset to default") }
@@ -120,7 +133,7 @@ fun SettingsScreen(
                 confirmButton = {
                     Button(onClick = {
                         onPreset(candidate)
-                        if (dark) onMode(ThemeMode.LIGHT)
+                        if (dark && candidate.id != SoftWhite.id) onMode(ThemeMode.LIGHT)
                         preview = null
                     }) { Text("Apply") }
                 },

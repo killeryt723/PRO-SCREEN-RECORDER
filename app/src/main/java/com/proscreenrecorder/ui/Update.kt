@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -24,6 +28,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.proscreenrecorder.record.RecorderState
 import com.proscreenrecorder.update.Updater
+
+/** Asks about a new version as soon as it is found. */
+@Composable
+fun UpdatePopup() {
+    val context = LocalContext.current
+    val update = Updater.available ?: return
+    if (Updater.dismissed == update.version || RecorderState.recording) return
+    AlertDialog(
+        onDismissRequest = { Updater.dismiss() },
+        title = { Text("New update available") },
+        text = {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Text("Version ${update.version}", fontWeight = FontWeight.Bold)
+                if (Updater.status.isNotEmpty()) Text(Updater.status, color = MaterialTheme.colorScheme.primary)
+                Text(update.notes.take(600), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { Button(onClick = { Updater.install(context) }, enabled = !Updater.busy) { Text("Update") } },
+        dismissButton = { TextButton(onClick = { Updater.dismiss() }) { Text("Later") } },
+    )
+}
 
 @Composable
 fun UpdatePanel() {
@@ -48,7 +73,7 @@ fun UpdatePanel() {
                 Switch(on, change)
             }
         }
-        toggle("Check once a day", automatic) { automatic = it; Updater.setAutomatic(context, it) }
+        toggle("Check when the app opens", automatic) { automatic = it; Updater.setAutomatic(context, it) }
         toggle("Include experimental builds", tests) { tests = it; Updater.setTestBuilds(context, it) }
         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES))) }) {
             Text("Open releases page")
