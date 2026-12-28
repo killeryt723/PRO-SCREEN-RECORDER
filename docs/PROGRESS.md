@@ -1,5 +1,17 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 28 December 2026, theme, name, update popup (v0.4.0-test.11)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- Soft Black & White default theme from the owner's reference video; sun/moon circular reveal.
+- Name on first start (skippable), shown on Home. No account or Google sign-in.
+- Update popup on opening; reopens after an in-app update (from test.11 onwards).
+- Admin app no longer blocks screenshots and screen recording.
+- Full suite and the Android 16 checks passed. Known failure: audio and video out of sync for part of
+  a recording (session B). An earlier release run published nothing because the test screen was not
+  in portrait before an Auto-shape check; the test setup was corrected.
+
 ## 27 December 2026, floating button fixes (v0.4.0-test.10)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
