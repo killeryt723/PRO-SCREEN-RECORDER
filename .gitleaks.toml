@@ -5,7 +5,7 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Public kernel certificate ID in emulator logcat"
 condition = "AND"
 regexTarget = "line"
