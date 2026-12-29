@@ -15,6 +15,8 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = System.getenv("APP_VERSION") ?: "0.4.0-experimental"
     }
+    // Theme drawing and the remote settings format are the same files in both apps.
+    sourceSets["main"].java.srcDir("../shared/src/main/java")
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

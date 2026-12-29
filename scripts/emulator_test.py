@@ -1,5 +1,6 @@
 """Runs on a CI emulator: screenshots each screen, then records a short clip."""
 import html
+import json
 import os
 import re
 import statistics
@@ -175,9 +176,31 @@ shot("9_after_light")
 shell(f"am force-stop {PKG}")
 shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0 --es fakeUpdate 9.9.9")
 time.sleep(6)
-tap("New update available")
+tap("Naya update aa gaya hai")
 shot("9_update_popup")
-tap("Later")
+tap("Update later")
+# Settings published from the admin app: a new theme, a heading, a message and a link.
+REMOTE = json.dumps({
+    "themes": [{"id": "custom-1", "name": "CI Pink", "accent": "#E0218A", "light1": "#FF4FD8", "light2": "#7C4DFF",
+                "motion": "DOUBLE", "lightBack": "#F8ECF4", "lightCard": "#FDF5FA"}],
+    "defaultTheme": "custom-1", "appTitle": "CI Recorder", "banner": "Naya message",
+    "links": [{"title": "Instagram", "url": "https://instagram.com/example", "onHome": True}],
+    "notice": {"id": 7, "title": "Naya update", "text": "Naya theme aaya hai: CI Pink"},
+})
+shell(f"run-as {PKG} rm -f shared_prefs/theme.xml shared_prefs/news.xml")
+put_prefs("remote", f'<string name="json">{html.escape(REMOTE, quote=False)}</string>')
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity --ez offline true")
+time.sleep(8)
+tap("Is version mein naya kya hai")
+shot("9_whats_new")
+tap("Theek hai")
+time.sleep(2)
+shot("9_notice")
+tap("Theek hai")
+time.sleep(2)
+shot("9_remote_home")
+shell(f"run-as {PKG} rm -f shared_prefs/remote.xml")
 shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
 shell("settings put global animator_duration_scale 0")
 # Soft Neon must move when animations are on; two identical frames mean it does not.
@@ -771,6 +794,34 @@ adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
 shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
 time.sleep(5)
 report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
+# The dashboard, the tappable preview and the theme editor. Nothing here needs the token.
+shot("A_dashboard")
+tap("Screen Recorder customize")
+time.sleep(2)
+shot("A_customize")
+tap("SCREEN RECORD")
+time.sleep(1)
+shot("A_edit_card")
+tap("Cancel")
+shell("input keyevent KEYCODE_BACK")
+time.sleep(2)
+tap("Theme Studio")
+time.sleep(2)
+tap(r"\+ Neon Pink")
+time.sleep(2)
+shot("A_theme_editor")
+tap(r"Test \(full preview\)")
+time.sleep(2)
+shot("A_theme_test")
+tap("Band karo")
+tap("Save theme")
+time.sleep(2)
+shot("A_theme_saved")
+tap("Publish to app")
+time.sleep(2)
+shot("A_publish_dialog")
+report.append("PASS: admin dashboard, preview, theme editor and publish summary open\n")
+tap("Cancel")
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")

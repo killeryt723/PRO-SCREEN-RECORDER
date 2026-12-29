@@ -72,6 +72,10 @@ import com.proscreenrecorder.ui.Profile
 import com.proscreenrecorder.ui.Reveal
 import com.proscreenrecorder.ui.UpdatePopup
 import com.proscreenrecorder.ui.Welcome
+import com.proscreenrecorder.ui.News
+import com.proscreenrecorder.ui.NewsPopups
+import com.proscreenrecorder.ui.allThemes
+import com.proscreenrecorder.update.Remote
 import com.proscreenrecorder.ui.lookFor
 import com.proscreenrecorder.update.Updater
 
@@ -102,6 +106,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.hasExtra(EXTRA_OPEN)) requestedTab = intent.getIntExtra(EXTRA_OPEN, 0)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("tone", false)) playTestTone()
         Profile.load(this)
+        News.load(this, Profile.asked)
+        Remote.load(this, BuildConfig.DEBUG && intent.getBooleanExtra("offline", false))
+        Updater.load(this)
         if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.pretend(it) }
         setContent { App() }
     }
@@ -128,9 +135,11 @@ class MainActivity : ComponentActivity() {
     private fun App() {
         val context = LocalContext.current
         val prefs = remember { context.getSharedPreferences("theme", MODE_PRIVATE) }
-        var preset by remember {
-            mutableStateOf(Presets.firstOrNull { it.id == prefs.getString("theme2", null) } ?: Presets[0])
-        }
+        var picked by remember { mutableStateOf(prefs.getString("theme2", null)) }
+        val themes = allThemes(Remote.config.themes)
+        // The user's own choice, else the owner's default, else the built-in one.
+        val preset = themes.firstOrNull { it.id == picked }
+            ?: themes.firstOrNull { it.id == Remote.config.defaultTheme } ?: Presets[0]
         var config by remember { mutableStateOf(RecordConfig.load(context)) }
         var mode by remember {
             // Earlier builds stored other choices; all of them now mean following the phone.
@@ -139,7 +148,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(resumes, FloatingState.configVersion) { config = RecordConfig.load(context) }
         val systemDark = isSystemInDarkTheme()
         val shown = preset.lookFor(mode, systemDark)
-        LaunchedEffect(resumes) { Updater.checkOnOpen(context) }
+        LaunchedEffect(resumes) {
+            Remote.refresh(context)
+            Updater.checkOnOpen(context)
+        }
         // Debug builds accept a start tab so CI can screenshot each screen.
         val first = if (BuildConfig.DEBUG) intent.getIntExtra("tab", 0) else 0
         var tab by rememberSaveable { mutableStateOf(first) }
@@ -154,7 +166,11 @@ class MainActivity : ComponentActivity() {
         // Opening animation on a fresh start only; CI's direct-to-tab starts skip it.
         val motion = motionAllowed()
         var splash by rememberSaveable {
-            mutableStateOf(motion && !RecorderState.recording && !(BuildConfig.DEBUG && intent.hasExtra("tab")) && !intent.hasExtra(EXTRA_OPEN))
+            // A first start asks the name before anything else, and a waiting update comes before the film.
+            mutableStateOf(
+                motion && Profile.asked && Updater.available == null && !RecorderState.recording &&
+                    !(BuildConfig.DEBUG && intent.hasExtra("tab")) && !intent.hasExtra(EXTRA_OPEN),
+            )
         }
 
         fun update(value: RecordConfig) {
@@ -225,7 +241,7 @@ class MainActivity : ComponentActivity() {
         }
         // The first screen CI and the floating button ask for directly is never covered by the name question.
         val direct = (BuildConfig.DEBUG && intent.hasExtra("tab")) || intent.hasExtra(EXTRA_OPEN)
-        val welcome = !splash && !direct && !Profile.asked && !RecorderState.recording
+        val welcome = !direct && !Profile.asked && !RecorderState.recording
 
         AppTheme(shown) {
             CompositionLocalProvider(LocalOverscrollFactory provides null, LocalThemeSwitch provides switch) { ThemedBackground {
@@ -257,7 +273,7 @@ class MainActivity : ComponentActivity() {
                                 else -> SettingsScreen(
                                     config, preset,
                                     onConfig = ::update,
-                                    onPreset = { preset = it; prefs.edit().putString("theme2", it.id).apply() },
+                                    onPreset = { picked = it?.id; prefs.edit().putString("theme2", it?.id).apply() },
                                     mode = mode,
                                     dark = shown.dark,
                                     onMode = ::pick,
@@ -268,7 +284,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-                if (welcome) Welcome() else if (!splash) UpdatePopup()
+                if (welcome) {
+                    Welcome { splash = motion }
+                } else if (!splash) {
+                    val update = Updater.available
+                    if (update != null && Updater.dismissed != update.version) UpdatePopup() else if (!direct) NewsPopups()
+                }
             }
         }
         if (splash) Splash { splash = false }

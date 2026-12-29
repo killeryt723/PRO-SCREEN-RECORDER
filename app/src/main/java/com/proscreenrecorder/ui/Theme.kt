@@ -1,6 +1,5 @@
 package com.proscreenrecorder.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -20,78 +19,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
-
-/** Moving decoration of a theme. */
-enum class Effect { NONE, SOFT_NEON, SOFT_BW }
-
-enum class Pattern { HEX, RINGS, GRID, WAVES, TRIANGLES, DOTS, NONE }
-
-/** A complete visual identity: background, pattern, surfaces, shape and glow. */
-data class Preset(
-    val id: String,
-    val label: String,
-    val dark: Boolean,
-    val backgroundTop: Color,
-    val backgroundBottom: Color,
-    val surface: Color,
-    val primary: Color,
-    val secondary: Color,
-    val text: Color,
-    val muted: Color,
-    val onPrimary: Color,
-    val pattern: Pattern,
-    val shape: Shape,
-    val glow: Int,
-    val effect: Effect = Effect.NONE,
-    /** No gradients, glows, patterns or outlines at all. */
-    val plain: Boolean = false,
-)
-
-enum class ThemeMode(val label: String) { SYSTEM("System"), DARK("Dark"), LIGHT("Light") }
-
-/** The one dark look, the same whatever theme is chosen, like a phone's own dark mode. */
-val PlainDark = Preset(
-    "dark", "Dark", true, Color(0xFF121212), Color(0xFF121212), Color(0xFF1E1E1E),
-    Color(0xFF8AB4F8), Color(0xFF8AB4F8), Color(0xFFE8EAED), Color(0xFF9AA0A6), Color(0xFF10151F),
-    Pattern.NONE, RoundedCornerShape(16.dp), 0, plain = true,
-)
-
-/** Soft black and white: raised keys on a flat page, a blue light running round the cards. */
-val SoftWhite = Preset(
-    "softbw", "Soft Black & White", false, Color(0xFFEDECE8), Color(0xFFEDECE8), Color(0xFFF1F0EC),
-    Color(0xFF0A6FE0), Color(0xFF00C8FF), Color(0xFF151515), Color(0xFF5E5D59), Color.White,
-    Pattern.NONE, RoundedCornerShape(24.dp), 0, Effect.SOFT_BW, plain = true,
-)
-
-val SoftBlack = SoftWhite.copy(
-    dark = true, backgroundTop = Color(0xFF161618), backgroundBottom = Color(0xFF161618),
-    surface = Color(0xFF1C1C1F), primary = Color(0xFF0A84FF), text = Color(0xFFF2F2F2), muted = Color(0xFF9A9AA0),
-)
-
-/** The theme in light colours: its own if it is light, otherwise derived from them. */
-fun Preset.lightLook(): Preset = if (!dark) this else copy(
-    dark = false, backgroundTop = lerp(Color(0xFFF7F8FC), primary, 0.05f),
-    backgroundBottom = lerp(Color(0xFFE9ECF5), primary, 0.10f), surface = Color(0xF2FFFFFF),
-    primary = lerp(primary, Color.Black, 0.45f), text = Color(0xFF151A2B), muted = Color(0xFF555D74),
-    onPrimary = Color.White,
-)
-
-/** What is on screen for this theme and mode. */
-fun Preset.lookFor(mode: ThemeMode, systemDark: Boolean): Preset =
-    when {
-        !(mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && systemDark)) -> lightLook()
-        id == SoftWhite.id -> SoftBlack
-        else -> PlainDark
-    }
+import com.proscreenrecorder.shared.ThemeSpec
 
 val Presets = listOf(
     SoftWhite,
@@ -117,6 +49,9 @@ val Presets = listOf(
         Color(0xFF0077A8), Color(0xFF00C8FF), Color(0xFF17233A), Color(0xFF586A82), Color.White,
         Pattern.NONE, RoundedCornerShape(26.dp), 8, Effect.SOFT_NEON),
 )
+
+/** The built-in themes and the ones made in the admin app. */
+fun allThemes(custom: List<ThemeSpec>): List<Preset> = Presets + custom.map { it.toPreset() }
 
 val LocalPreset = staticCompositionLocalOf { Presets[0] }
 
@@ -145,79 +80,7 @@ fun AppTheme(preset: Preset, content: @Composable () -> Unit) {
 
 @Composable
 fun ThemedBackground(content: @Composable () -> Unit) {
-    val p = LocalPreset.current
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.backgroundTop, p.backgroundBottom)))) {
-        Canvas(Modifier.fillMaxSize()) {
-            // Soft coloured light behind the geometry.
-            if (p.plain) return@Canvas
-            listOf(Offset(size.width, 0f) to p.secondary, Offset(0f, size.height * 0.62f) to p.primary).forEach { (at, c) ->
-                drawCircle(
-                    Brush.radialGradient(listOf(c.copy(alpha = 0.35f), Color.Transparent), at, size.width * 0.9f),
-                    size.width * 0.9f, at,
-                )
-            }
-            drawPattern(p.pattern, p.primary.copy(alpha = 0.14f))
-        }
-        content()
-    }
-}
-
-private fun DrawScope.drawPattern(pattern: Pattern, color: Color) {
-    val step = 48.dp.toPx()
-    val line = Stroke(1.dp.toPx())
-    fun polygon(points: List<Offset>) {
-        val path = Path().apply {
-            moveTo(points[0].x, points[0].y)
-            points.drop(1).forEach { lineTo(it.x, it.y) }
-            close()
-        }
-        drawPath(path, color, style = line)
-    }
-    fun cells(action: (Float, Float, Int) -> Unit) {
-        var row = 0
-        var y = 0f
-        while (y < size.height + step) {
-            var x = 0f
-            while (x < size.width + step) {
-                action(x, y, row)
-                x += step
-            }
-            y += step
-            row++
-        }
-    }
-    val h = step / 2
-    when (pattern) {
-        Pattern.NONE -> Unit
-        Pattern.HEX -> cells { x, y, row ->
-            val cx = x + if (row % 2 == 0) 0f else h
-            polygon(listOf(
-                Offset(cx, y - h * 0.65f), Offset(cx + h * 0.56f, y - h * 0.32f),
-                Offset(cx + h * 0.56f, y + h * 0.32f), Offset(cx, y + h * 0.65f),
-                Offset(cx - h * 0.56f, y + h * 0.32f), Offset(cx - h * 0.56f, y - h * 0.32f),
-            ))
-        }
-        Pattern.RINGS -> for (i in 1..14) {
-            drawCircle(color, i * step, Offset(size.width, size.height * 0.15f), style = line)
-        }
-        Pattern.GRID -> cells { x, y, _ ->
-            drawLine(color, Offset(x, y), Offset(x + step, y))
-            drawLine(color, Offset(x, y), Offset(x, y + step))
-        }
-        Pattern.WAVES -> cells { x, y, _ ->
-            val path = Path().apply {
-                moveTo(x, y)
-                quadraticTo(x + h / 2, y - h / 2, x + h, y)
-                quadraticTo(x + h * 1.5f, y + h / 2, x + step, y)
-            }
-            drawPath(path, color, style = line)
-        }
-        Pattern.TRIANGLES -> cells { x, y, row ->
-            val cx = x + if (row % 2 == 0) 0f else h
-            polygon(listOf(Offset(cx, y), Offset(cx + h, y + h), Offset(cx - h, y + h)))
-        }
-        Pattern.DOTS -> cells { x, y, _ -> drawCircle(color, 2.5.dp.toPx(), Offset(x, y)) }
-    }
+    Box(Modifier.fillMaxSize().themedBackground(LocalPreset.current)) { content() }
 }
 
 @Composable

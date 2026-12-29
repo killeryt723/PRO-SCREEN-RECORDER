@@ -30,9 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.proscreenrecorder.BuildConfig
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.record.RecordConfig
+import com.proscreenrecorder.update.Remote
+import com.proscreenrecorder.update.Updater
 
 @Composable
 private fun Section(title: String, summary: String, open: String?, onOpen: (String?) -> Unit, body: @Composable () -> Unit) {
@@ -54,7 +55,7 @@ fun SettingsScreen(
     config: RecordConfig,
     preset: Preset,
     onConfig: (RecordConfig) -> Unit,
-    onPreset: (Preset) -> Unit,
+    onPreset: (Preset?) -> Unit,
     mode: ThemeMode,
     onMode: (ThemeMode) -> Unit,
     /** True while a dark look is showing. */
@@ -91,13 +92,12 @@ fun SettingsScreen(
                 TextButton(onClick = { onMode(ThemeMode.SYSTEM) }) { Text("Follow the phone's setting") }
             }
             Text("Theme", fontWeight = FontWeight.SemiBold)
-            Chips(Presets, preview ?: preset, { it.label }) { preview = it }
+            Chips(allThemes(Remote.config.themes), preview ?: preset, { it.label }) { preview = it }
             Text(
-                "Soft Black & White is white in light and black in dark. The other themes are for light mode; " +
-                    "applying one switches to Light.",
+                "Some themes have their own dark colours. The others are light only; applying one switches to Light.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { onPreset(Presets[0]) }) { Text("Reset to default") }
+            TextButton(onClick = { onPreset(null) }) { Text("Reset to default") }
         }
         Section("Device & performance", "Specs and encoder support", open, toggle) {
             OutlinedButton(onClick = onDevice) { Text("Open device dashboard") }
@@ -114,8 +114,20 @@ fun SettingsScreen(
                 )
             }) { Text("Manage permissions") }
         }
-        Section("Updates & about", "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", open, toggle) {
-            UpdatePanel()
+        val links = Remote.config.links
+        if (links.isNotEmpty()) {
+            Section("Follow us", links.joinToString(" · ") { it.title }, open, toggle) {
+                links.forEach { link -> OutlinedButton(onClick = { openLink(context, link.url) }) { Text(link.title) } }
+            }
+        }
+        val latest = Updater.available
+        Section(
+            "New version",
+            if (latest != null) "Naya version ${versionLabel(latest.version)} aa gaya hai" else "Aapka version ${versionLabel()}",
+            open, toggle,
+        ) { UpdatePanel() }
+        Section("About", "Pro Screen Recorder ${versionLabel()}", open, toggle) {
+            Text("Screen recording with game sound and your voice. Recordings stay on your phone.")
         }
     }
     preview?.let { candidate ->
@@ -133,7 +145,7 @@ fun SettingsScreen(
                 confirmButton = {
                     Button(onClick = {
                         onPreset(candidate)
-                        if (dark && candidate.id != SoftWhite.id) onMode(ThemeMode.LIGHT)
+                        if (dark && candidate.night == null) onMode(ThemeMode.LIGHT)
                         preview = null
                     }) { Text("Apply") }
                 },

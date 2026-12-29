@@ -4,6 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.proscreenrecorder.shared.AppConfig
+import com.proscreenrecorder.shared.CONFIG_MAX_BYTES
+import com.proscreenrecorder.shared.CONFIG_PATH
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -107,6 +110,8 @@ class GitHub(private val token: String) {
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
         }
         val code = connection.responseCode
+        if (code == 409 || code == 422) throw IOException("GitHub par beech mein badlav hua hai. Dobara try karo.")
+        if (code == 404 && method == "GET" && path.startsWith("/contents/")) return ""
         if (code !in 200..299) {
             throw IOException(
                 when (code) {
@@ -135,6 +140,24 @@ class GitHub(private val token: String) {
 
     fun update(id: Long, change: JSONObject) {
         call("PATCH", "/releases/$id", change)
+    }
+
+    /** The settings file as it is on GitHub now, with the id GitHub needs to replace it. */
+    fun readConfig(): Pair<AppConfig, String?> {
+        val answer = call("GET", "/contents/$CONFIG_PATH?ref=main")
+        if (answer.isEmpty()) return AppConfig() to null
+        val o = JSONObject(answer)
+        val text = Base64.decode(o.getString("content"), Base64.DEFAULT).decodeToString()
+        return (AppConfig.parse(text) ?: AppConfig()) to o.getString("sha")
+    }
+
+    fun writeConfig(config: AppConfig, sha: String?, message: String) {
+        val text = config.toJson()
+        require(text.length <= CONFIG_MAX_BYTES) { "Settings bahut badi ho gayi hain" }
+        val body = JSONObject().put("message", message).put("branch", "main")
+            .put("content", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
+        if (sha != null) body.put("sha", sha)
+        call("PUT", "/contents/$CONFIG_PATH", body)
     }
 
     /** Asks GitHub Actions to build, test and publish a new experimental release from main. */
