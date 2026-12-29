@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import com.proscreenrecorder.BuildConfig
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,7 +28,6 @@ data class Update(val version: String, val notes: String, val url: String, val s
  * certificate all match, and Android then asks the user to confirm.
  */
 object Updater {
-    const val RELEASES = "https://github.com/killeryt723/PRO-SCREEN-RECORDER/releases"
     private const val FEED = "https://api.github.com/repos/killeryt723/PRO-SCREEN-RECORDER/releases?per_page=30"
 
     var available by mutableStateOf<Update?>(null)
@@ -41,8 +41,23 @@ object Updater {
 
     fun automatic(context: Context) = prefs(context).getBoolean("auto", true)
     fun setAutomatic(context: Context, on: Boolean) = prefs(context).edit().putBoolean("auto", on).apply()
-    fun testBuilds(context: Context) = prefs(context).getBoolean("test", true)
-    fun setTestBuilds(context: Context, on: Boolean) = prefs(context).edit().putBoolean("test", on).apply()
+
+    /** Shows an update found earlier straight away, before the network has answered. */
+    fun load(context: Context) {
+        val saved = runCatching {
+            val o = JSONObject(prefs(context).getString("found", null)!!)
+            Update(o.getString("version"), o.getString("notes"), o.getString("url"), o.getLong("size"), o.getString("sha256"))
+        }.getOrNull()
+        if (saved != null && ReleaseRules.isNewer(saved.version, BuildConfig.VERSION_NAME)) available = saved
+    }
+
+    private fun remember(context: Context, update: Update?) {
+        val text = update?.let {
+            JSONObject().put("version", it.version).put("notes", it.notes).put("url", it.url)
+                .put("size", it.size).put("sha256", it.sha256).toString()
+        }
+        prefs(context).edit().putString("found", text).apply()
+    }
 
     private var openedCheck = 0L
 
@@ -78,15 +93,16 @@ object Updater {
     fun check(context: Context) {
         if (busy) return
         busy = true
-        status = "Checking…"
+        status = "Check ho raha hai…"
         val app = context.applicationContext
         thread(name = "update-check") {
             runCatching { newest(app) }.fold(
                 {
+                    remember(app, it)
                     available = it
-                    status = if (it == null) "You have the newest version" else "Version ${it.version} is available"
+                    status = ""
                 },
-                { status = "Could not check: ${it.message}" },
+                { status = "Check nahi ho paya. Internet dekh kar dobara try karo." },
             )
             busy = false
         }
@@ -108,7 +124,7 @@ object Updater {
             val version = release.getString("tag_name").removePrefix("v")
             val notes = release.optString("body")
             if (release.getBoolean("draft")) continue
-            if (release.getBoolean("prerelease") && !testBuilds(context)) continue
+            if (release.getBoolean("prerelease") && !Remote.config.includeTest) continue
             if (bucket(context) >= ReleaseRules.rollout(notes)) continue
             if (!ReleaseRules.isNewer(version, best?.version ?: BuildConfig.VERSION_NAME)) continue
             val assets = release.getJSONArray("assets")
@@ -118,7 +134,7 @@ object Updater {
                 val digest = asset.optString("digest")
                 if (name.startsWith("ProScreenRecorder-") && name.endsWith(".apk") && digest.startsWith("sha256:")) {
                     best = Update(
-                        version, notes.substringBefore("**Automated").replace(Regex("<!--.*?-->"), "").trim(),
+                        version, ReleaseRules.whatsNew(notes),
                         asset.getString("browser_download_url"), asset.getLong("size"), digest.removePrefix("sha256:"),
                     )
                 }
@@ -142,7 +158,7 @@ object Updater {
         val update = available ?: return
         if (busy) return
         if (!context.packageManager.canRequestPackageInstalls()) {
-            status = "Allow installing from this app, then tap Update again"
+            status = "Is app ko install karne ki permission do, phir \"Update now\" dubara dabao."
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -166,21 +182,21 @@ object Updater {
                             output.write(buffer, 0, n)
                             hash.update(buffer, 0, n)
                             done += n
-                            status = "Downloading ${done * 100 / maxOf(1, update.size)}%"
+                            status = "Download ho raha hai ${done * 100 / maxOf(1, update.size)}%"
                         }
                     }
                 }
                 val got = hash.digest().joinToString("") { "%02x".format(it) }
                 check(got.equals(update.sha256, true)) { "the download is damaged (checksum differs)" }
                 verify(app, file)
-                status = "Verified. Confirm in Android's installer."
+                status = "Download ho gaya. Ab Android ke screen par Install dabao."
                 prefs(app).edit().putLong("reopen", System.currentTimeMillis()).commit()
                 val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 app.startActivity(
                     Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
                 )
-            }.onFailure { status = "Update stopped: ${it.message}" }
+            }.onFailure { status = "Update ruk gaya: ${it.message}" }
             busy = false
         }
     }

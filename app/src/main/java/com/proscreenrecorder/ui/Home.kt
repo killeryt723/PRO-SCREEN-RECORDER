@@ -50,6 +50,7 @@ import com.proscreenrecorder.data.DeviceInfo
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderState
+import com.proscreenrecorder.update.Remote
 import com.proscreenrecorder.update.Updater
 
 private val Orange = Color(0xFFF07C00)
@@ -174,6 +175,7 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
     val device = remember { DeviceInfo.read(context) }
     val free = Formatter.formatFileSize(context, Library(context).freeBytes())
     val p = LocalPreset.current
+    val remote = Remote.config
     Screen(null) {
         GlowCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,11 +184,13 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
                 Column(Modifier.weight(1f)) {
                     val name = Profile.name
                     Text(
-                        name.ifEmpty { "Pro Screen" }, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp,
+                        name.ifEmpty { remote.appTitle.ifBlank { "Pro Screen" } }, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (name.isEmpty()) "RECORDER" else "PRO SCREEN RECORDER",
+                        remote.tagline.ifBlank {
+                            if (name.isEmpty()) "RECORDER" else remote.appTitle.ifBlank { "PRO SCREEN RECORDER" }.uppercase()
+                        },
                         fontWeight = FontWeight.ExtraBold, fontSize = if (name.isEmpty()) 13.sp else 10.sp,
                         color = p.primary, letterSpacing = if (name.isEmpty()) 3.sp else 1.sp, maxLines = 1,
                     )
@@ -203,7 +207,13 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
             }
         }
         RecorderState.message?.let { GlowCard { Text(it) } }
-        Updater.available?.let { GlowCard { UpdatePanel() } }
+        Updater.available?.let { GlowCard { UpdateCard() } }
+        if (remote.banner.isNotBlank()) {
+            val link = remote.bannerLink
+            GlowCard(if (link.isEmpty()) Modifier else Modifier.clickable { openLink(context, link) }) {
+                Text(remote.banner, fontWeight = FontWeight.SemiBold)
+            }
+        }
         TintCard(Teal) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_phone), null, tint = p.primary)
@@ -226,18 +236,24 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
             }
         }
         FeatureCard(
-            Orange, R.drawable.ic_record, "SCREEN RECORD", "Full screen or a single app",
+            Orange, R.drawable.ic_record, remote.record.title.ifBlank { "SCREEN RECORD" },
+            remote.record.subtitle.ifBlank { "Full screen or a single app" },
             listOf("Up to ${config.shortSide}p", "${config.fps} FPS", "${config.mbps} Mbps"),
             if (RecorderState.recording) "OPEN RECORDING CONTROLS  →" else "SET UP & RECORD  →", onRecord,
         )
         FeatureCard(
-            Purple, R.drawable.ic_mic, "AUDIO SOURCE", "Game sound, your voice, or both",
+            Purple, R.drawable.ic_mic, remote.audio.title.ifBlank { "AUDIO SOURCE" },
+            remote.audio.subtitle.ifBlank { "Game sound, your voice, or both" },
             listOf(config.audio.label), "CHOOSE AUDIO  →", onAudio,
         )
         FeatureCard(
-            Teal, R.drawable.ic_videos, "MY VIDEOS", "Play and share your recordings",
+            Teal, R.drawable.ic_videos, remote.videos.title.ifBlank { "MY VIDEOS" },
+            remote.videos.subtitle.ifBlank { "Play and share your recordings" },
             listOf("$free free"), "OPEN VIDEOS  →", onVideos,
         )
+        remote.links.filter { it.onHome }.forEach { link ->
+            GradientButton(link.title, p.primary, { openLink(context, link.url) })
+        }
     }
 }
 

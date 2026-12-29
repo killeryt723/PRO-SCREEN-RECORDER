@@ -16,6 +16,12 @@ object ReleaseRules {
         return a[i] > b[i]
     }
 
+    /** The part of the release notes written for users, without test reports or hidden lines. */
+    fun whatsNew(notes: String): String {
+        val marked = notes.substringAfter("<!--new-->", "").substringBefore("<!--/new-->")
+        return marked.ifBlank { notes.substringBefore("**Automated") }.replace(Regex("<!--.*?-->"), "").trim()
+    }
+
     /** Share of phones that should be offered this release, from a hidden line in its notes. */
     fun rollout(notes: String): Int =
         Regex("""<!--\s*psr:rollout=(\d+)\s*-->""").find(notes)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100) ?: 100

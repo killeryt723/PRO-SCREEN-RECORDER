@@ -61,7 +61,7 @@ fun NameField(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-fun Welcome() {
+fun Welcome(onDone: () -> Unit) {
     val context = LocalContext.current
     var typed by rememberSaveable { mutableStateOf("") }
     ThemedBackground {
@@ -81,8 +81,8 @@ fun Welcome() {
                     Spacer(Modifier.height(12.dp))
                     NameField(typed) { typed = it }
                     Spacer(Modifier.height(16.dp))
-                    GradientButton("Continue", LocalPreset.current.primary, { Profile.save(context, typed) }, typed.isNotBlank())
-                    TextButton(onClick = { Profile.save(context, "") }, Modifier.align(Alignment.CenterHorizontally)) {
+                    GradientButton("Continue", LocalPreset.current.primary, { Profile.save(context, typed); onDone() }, typed.isNotBlank())
+                    TextButton(onClick = { Profile.save(context, ""); onDone() }, Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Skip")
                     }
                 }

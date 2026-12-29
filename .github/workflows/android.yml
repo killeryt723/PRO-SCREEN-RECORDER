@@ -3,6 +3,8 @@ name: Android build
 on:
   push:
     branches: [main]
+    # Settings published by the admin app and written reports do not need a new build.
+    paths-ignore: ["remote/**", "docs/**"]
   pull_request:
   workflow_dispatch:
 
@@ -26,7 +28,7 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact --verbose
       - name: Duplicate code report (jscpd)
         continue-on-error: true
-        run: npx --yes jscpd@4.0.5 app/src/main admin/src/main scripts
+        run: npx --yes jscpd@4.0.5 app/src/main admin/src/main shared/src/main scripts
   build:
     needs: checks
     runs-on: ubuntu-latest

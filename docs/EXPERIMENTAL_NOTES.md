@@ -1,11 +1,13 @@
 **EXPERIMENTAL build for testing and feedback. Not a stable release.**
 
 **New in this build**
-- New default theme "Soft Black & White": white in light, black in dark, with a light running round the cards. Other themes are still in Settings.
-- Sun / moon button (top of Home, and Settings > Appearance): the new colours spread in a circle from it.
-- First start asks your name (or Skip); it is shown at the top of Home and stays on the phone. No account.
-- "New update available" popup when the app opens. Android still asks you to confirm the install. Reopening by itself starts with updates made *from* this build and needs "display over other apps" (otherwise a notification is shown, if allowed).
-- Admin app: screenshots and screen recording are now allowed. Do not show your token in them.
+<!--new-->
+• App kholte hi sabse pehle aapka naam poochha jayega.
+• Naya version aane par "Update now" ya "Update later" chun sakte ho; Settings > New version se baad mein bhi.
+• Naye themes, links aur messages ab bina naya APK ke aa sakte hain.
+<!--/new-->
+
+Admin app (for the owner): dashboard with a live preview, Theme Studio, links, messages and releases.
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
@@ -24,4 +26,4 @@
 **Installing:** update from inside the app, or install over the last test build. The stable release will use a new permanent
 key, so you will have to uninstall then: first move videos saved in the app back to the Gallery.
 
-**Please test:** the sun / moon animation, the name screen, and the screenshot button in the admin app.
+**Please test:** first start, updating from the popup, and publishing a theme from the admin app.
