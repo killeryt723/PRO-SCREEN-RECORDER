@@ -79,7 +79,7 @@ jobs:
           profile: pixel_6
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
-          script: python3 scripts/ui_quick.py
+          script: python3 scripts/emulator_test.py
       # Opening screens from the background is stricter from Android 15, so check it on 16.
       - name: Floating button on Android 16
         uses: reactivecircus/android-emulator-runner@v2
@@ -92,7 +92,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
           script: python3 scripts/launch_test.py
       - name: Save screenshots to the ci-shots branch
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         run: |
           [ -n "$(ls shots 2>/dev/null)" ] || exit 0
           cd shots
@@ -101,7 +101,7 @@ jobs:
           git config user.email github-actions@users.noreply.github.com
           git add .
           git commit -qm "Screenshots for ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:ci-shots-debug
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:ci-shots
       # Published only when a person presses "Run workflow" on main.
       - name: Publish test pre-release
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'

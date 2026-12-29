@@ -795,6 +795,7 @@ shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
 time.sleep(5)
 report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
 # The dashboard, the tappable preview and the theme editor. Nothing here needs the token.
+time.sleep(6)
 shot("A_dashboard")
 tap("Screen Recorder customize")
 time.sleep(2)

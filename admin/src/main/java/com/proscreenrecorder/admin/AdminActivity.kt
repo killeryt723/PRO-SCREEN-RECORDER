@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -102,10 +103,11 @@ class AdminActivity : ComponentActivity() {
 
     fun discard() = edit(live)
 
-    /** Reads the public settings file; no token is needed to look. */
+    /** Reads the settings file. No token is needed to look, but with one the answer is never a cached copy. */
     private fun loadLive() {
+        val token = TokenStore.load(this)
         thread {
-            val value = runCatching {
+            val value = token?.let { runCatching { GitHub(it).readConfig().first }.getOrNull() } ?: runCatching {
                 AppConfig.parse(URL("https://raw.githubusercontent.com/$REPO/main/$CONFIG_PATH").readText())
             }.getOrNull()
             if (value != null) runOnUiThread { takeLive(value) }
@@ -114,6 +116,7 @@ class AdminActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         live = prefs().getString("live", null)?.let(AppConfig::parse) ?: AppConfig()
         draft = prefs().getString("draft", null)?.let(AppConfig::parse) ?: live
         loadLive()
@@ -329,6 +332,16 @@ private fun AdminTheme(content: @Composable () -> Unit) {
                 last = now
             }
         }
+    }
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as Activity).window
+        window.insetsController?.setSystemBarsAppearance(
+            if (dark) 0 else android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+        )
     }
     val base = if (dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
