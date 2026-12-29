@@ -333,16 +333,6 @@ private fun AdminTheme(content: @Composable () -> Unit) {
             }
         }
     }
-    val view = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.SideEffect {
-        val window = (view.context as Activity).window
-        window.insetsController?.setSystemBarsAppearance(
-            if (dark) 0 else android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-        )
-    }
     val base = if (dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
         colorScheme = base.copy(
