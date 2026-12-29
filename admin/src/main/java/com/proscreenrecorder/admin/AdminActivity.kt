@@ -92,7 +92,7 @@ class AdminActivity : ComponentActivity() {
         prefs().edit().putString("draft", change.toJson()).apply()
     }
 
-    private fun setLive(value: AppConfig) {
+    private fun takeLive(value: AppConfig) {
         // Untouched drafts follow what is live; edited ones are kept.
         val untouched = draft == live
         live = value
@@ -108,7 +108,7 @@ class AdminActivity : ComponentActivity() {
             val value = runCatching {
                 AppConfig.parse(URL("https://raw.githubusercontent.com/$REPO/main/$CONFIG_PATH").readText())
             }.getOrNull()
-            if (value != null) runOnUiThread { setLive(value) }
+            if (value != null) runOnUiThread { takeLive(value) }
         }
     }
 
@@ -176,7 +176,7 @@ class AdminActivity : ComponentActivity() {
                 conflict()
             } else {
                 edit(next)
-                setLive(next)
+                takeLive(next)
                 status = "Publish ho gaya. App kholne par kuch minute mein dikhega."
             }
         }
