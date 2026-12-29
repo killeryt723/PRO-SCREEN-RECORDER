@@ -1,5 +1,20 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 29 December 2026, release polish and admin dashboard (v0.4.0-test.12)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- Name screen is the first thing shown; testing links and the experimental switch removed from the app.
+- Update popup with "Update now" / "Update later"; Settings > New version; "what is new" popup.
+- Remote settings (`remote/config.json`): themes, header and card text, banner, links, message, what's new.
+- PSR Admin: dashboard, tap-to-edit preview, Theme Studio with test preview, links, message, releases.
+- Full emulator suite and Android 16 checks passed, including install over test.11. Known failure:
+  audio and video out of sync for part of a recording (sessions A and B).
+- Not tested: publishing from the admin with a real token; a physical phone.
+- Two release runs published nothing: a lost Back press in the admin test, then a secret-scan false
+  positive (public kernel certificate ID in the emulator log; narrow allowlist in `.gitleaks.toml`).
+- Blocks a stable release: no permanent signing key, phone verification, the sync failure.
+
 ## 28 December 2026, theme, name, update popup (v0.4.0-test.11)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
