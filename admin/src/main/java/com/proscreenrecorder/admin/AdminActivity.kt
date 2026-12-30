@@ -64,6 +64,7 @@ import kotlin.concurrent.thread
 enum class Page(val title: String) {
     HOME("PSR Admin"), CUSTOMIZE("Screen Recorder customize"), THEMES("Theme Studio"), LINKS("Links"),
     MESSAGE("Message"), RELEASES("App update / versions"), ACCOUNT("GitHub token"),
+    BRAND("App ka naam aur logo"), AI("AI Helper"),
 }
 
 class AdminActivity : ComponentActivity() {
@@ -209,6 +210,8 @@ class AdminActivity : ComponentActivity() {
                     Page.MESSAGE -> MessagePage()
                     Page.RELEASES -> ReleasesPage(builds)
                     Page.ACCOUNT -> AccountPage()
+                    Page.BRAND -> BrandPage()
+                    Page.AI -> AiPage()
                 }
             }
             if (draft != live) {
@@ -267,6 +270,8 @@ class AdminActivity : ComponentActivity() {
         Tile("Theme Studio", "Bina coding naye theme: colours, animation, light (${draft.themes.size} theme)") { page = Page.THEMES }
         Tile("Links", "Instagram, YouTube jaise links app mein jodo (${draft.links.size})") { page = Page.LINKS }
         Tile("Message", "Users ko message aur \"Naya kya hai\" text") { page = Page.MESSAGE }
+        Tile("App ka naam aur logo", "Naya naam ya logo; naye version ke saath lagta hai") { page = Page.BRAND }
+        Tile("AI Helper", "Hindi mein batao; AI code badlega, tests ke baad aap release karoge") { page = Page.AI }
         Tile("App update / versions", "Naya version banao, rollout, wapas lo") {
             page = Page.RELEASES
             loadReleases()

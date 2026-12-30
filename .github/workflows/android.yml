@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     # Settings published by the admin app and written reports do not need a new build.
-    paths-ignore: ["remote/**", "docs/**"]
+    paths-ignore: ["remote/**", "docs/**", "branding/**"]
   pull_request:
   workflow_dispatch:
 

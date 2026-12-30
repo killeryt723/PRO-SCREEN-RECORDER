@@ -14,8 +14,8 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_app"
-        android:label="Pro Screen Recorder"
+        android:icon="${appIcon}"
+        android:label="${appName}"
         android:theme="@style/AppStart">
 
         <activity

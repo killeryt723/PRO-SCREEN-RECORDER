@@ -1,4 +1,2 @@
-• App kholte hi sabse pehle aapka naam poochha jayega.
-• Naya version aane par "Update now" ya "Update later" chun sakte ho.
-• Settings > New version se kabhi bhi update kar sakte ho.
-• Naye themes, links aur messages ab bina naya APK ke aa sakte hain.
+• Admin app se app ka naam aur logo badal sakte ho.
+• Admin app mein AI Helper: Hindi mein batao, AI badlav banayega, aapki manzoori ke baad release hoga.
