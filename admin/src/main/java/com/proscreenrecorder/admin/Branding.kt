@@ -77,7 +77,7 @@ fun AdminActivity.BrandPage() {
                     ).joinToString("\n")
                     api.writeWhatsNew(what, "main")
                     api.buildAndPublish()
-                    TokenStore.record(this, what.replace("\n", "; "))
+                    TokenStore.record(this@BrandPage, what.replace("\n", "; "))
                 }) {
                     // The heading inside the app follows the new name once published.
                     if (newName.isNotEmpty()) edit(draft.copy(appTitle = newName))

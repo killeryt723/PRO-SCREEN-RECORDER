@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,9 +90,39 @@ class AdminActivity : ComponentActivity() {
 
     private fun prefs() = getSharedPreferences("draft", Context.MODE_PRIVATE)
 
+    /** Earlier and undone versions of the draft, for Undo and Redo. */
+    private val past = mutableStateListOf<AppConfig>()
+    private val future = mutableStateListOf<AppConfig>()
+
+    private fun keep(value: AppConfig) {
+        draft = value
+        prefs().edit().putString("draft", value.toJson()).apply()
+    }
+
     fun edit(change: AppConfig) {
-        draft = change
-        prefs().edit().putString("draft", change.toJson()).apply()
+        if (change == draft) return
+        past.add(draft)
+        if (past.size > 50) past.removeAt(0)
+        future.clear()
+        keep(change)
+    }
+
+    private fun undo() {
+        val before = past.removeLastOrNull() ?: return
+        future.add(draft)
+        keep(before)
+    }
+
+    private fun redo() {
+        val after = future.removeLastOrNull() ?: return
+        past.add(draft)
+        keep(after)
+    }
+
+    private fun save() {
+        prefs().edit().putString("draft", draft.toJson()).apply()
+        status = if (draft == live) "Save hai. Users ke paas bhi yahi settings hain."
+        else "Is phone mein save ho gaya. Users tak bhejne ke liye \"Publish to app\" dabao."
     }
 
     private fun takeLive(value: AppConfig) {
@@ -99,7 +130,7 @@ class AdminActivity : ComponentActivity() {
         val untouched = draft == live
         live = value
         prefs().edit().putString("live", value.toJson()).apply()
-        if (untouched) edit(value)
+        if (untouched) keep(value)
     }
 
     fun discard() = edit(live)
@@ -179,7 +210,7 @@ class AdminActivity : ComponentActivity() {
             if (!done) {
                 conflict()
             } else {
-                edit(next)
+                keep(next)
                 takeLive(next)
                 status = "Publish ho gaya. App kholne par kuch minute mein dikhega."
             }
@@ -214,10 +245,16 @@ class AdminActivity : ComponentActivity() {
                     Page.AI -> AiPage()
                 }
             }
-            if (draft != live) {
+            val editor = page == Page.CUSTOMIZE || page == Page.THEMES || page == Page.LINKS || page == Page.MESSAGE
+            if (editor || draft != live) {
                 SoftPanel(Modifier.padding(12.dp)) {
-                    Text("Badlav abhi sirf is phone mein hain.", fontSize = 13.sp)
+                    if (draft != live) Text("Badlav abhi sirf is phone mein hain.", fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { undo() }, enabled = past.isNotEmpty()) { Text("↶ Undo") }
+                        TextButton(onClick = { redo() }, enabled = future.isNotEmpty()) { Text("↷ Redo") }
+                        TextButton(onClick = { save() }) { Text("Save") }
+                    }
+                    if (draft != live) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { publishing = true }, enabled = !busy) { Text("Publish to app") }
                         TextButton(onClick = { discard() }) { Text("Hatao") }
                     }

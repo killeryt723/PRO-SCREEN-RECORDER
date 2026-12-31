@@ -4,6 +4,7 @@
 <!--new-->
 • Admin app se app ka naam aur logo badal sakte ho.
 • Admin app mein AI Helper: Hindi mein batao, AI badlav banayega, aapki manzoori ke baad release hoga.
+• Admin app mein Undo, Redo aur Save button.
 <!--/new-->
 
 Admin app (for the owner): dashboard with a live preview, Theme Studio, links, messages, releases, app name
