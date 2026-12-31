@@ -10,6 +10,7 @@ and logo, and an AI helper (needs the owner's own free Gemini key; not yet tried
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.
+- Now and then the first second of a recording has no picture (seen once on the emulator, 1.3 s).
 - On Android 10 one recording stops at 3.8 GB. On Android 11 and later it runs until storage is nearly
   full. A file over 4 GB is checked on an emulator with made-up frames; **hours of real gameplay are not tested.**
 - If Android kills the app or the battery dies while recording, that recording is lost.
