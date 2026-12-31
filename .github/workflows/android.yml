@@ -71,7 +71,6 @@ jobs:
           mkdir -p shots
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - name: Emulator screenshots and recording test
-        if: false # temporary quick check
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
