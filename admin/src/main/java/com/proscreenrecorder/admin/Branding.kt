@@ -63,7 +63,7 @@ fun AdminActivity.BrandPage() {
         )
         Button(
             onClick = {
-                val newName = name.trim()
+                val newName = name.filterNot { it in "<>&\"'@?\\{}$" }.trim()
                 val picture = logo
                 github("Save ho raha hai…", { api ->
                     if (newName.isNotEmpty()) api.writeFile(NAME_PATH, newName.toByteArray(), "App name from the admin app [skip ci]")
@@ -75,7 +75,11 @@ fun AdminActivity.BrandPage() {
                         "• App ka naya naam: $newName".takeIf { newName.isNotEmpty() },
                         "• App ka naya logo".takeIf { picture != null },
                     ).joinToString("\n")
-                    api.writeWhatsNew(what, "main")
+                    val english = listOfNotNull(
+                        "• New app name: $newName".takeIf { newName.isNotEmpty() },
+                        "• New app logo".takeIf { picture != null },
+                    ).joinToString("\n")
+                    api.writeWhatsNew(what, "main", english)
                     api.buildAndPublish()
                     TokenStore.record(this@BrandPage, what.replace("\n", "; "))
                 }) {

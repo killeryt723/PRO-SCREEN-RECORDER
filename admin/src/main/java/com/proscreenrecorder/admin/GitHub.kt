@@ -126,6 +126,43 @@ class GitHub(private val token: String) {
         return connection.inputStream.bufferedReader().use { it.readText() }
     }
 
+    private fun status(path: String, body: JSONObject): Int {
+        val connection = URL("https://api.github.com/repos/$REPO$path").openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 30_000
+        connection.requestMethod = "POST"
+        connection.setRequestProperty("Authorization", "Bearer $token")
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "PSRAdmin")
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.outputStream.use { it.write(body.toString().toByteArray()) }
+        return connection.responseCode
+    }
+
+    /**
+     * What is wrong with the token, or "" when it can do both jobs. Nothing is changed: an unused
+     * blob is created, and a build is asked for on a branch that does not exist.
+     */
+    fun check(): String {
+        val contents = status("/git/blobs", JSONObject().put("content", "check").put("encoding", "utf-8"))
+        if (contents == 401) return "Ye token galat hai ya expire ho gaya. GitHub par naya banao."
+        val actions = status(
+            "/actions/workflows/android.yml/dispatches",
+            JSONObject().put("ref", "psr-permission-check-no-such-branch"),
+        )
+        val missing = listOfNotNull(
+            "Contents: Read and write".takeIf { contents != 201 },
+            "Actions: Read and write".takeIf { actions != 422 },
+        )
+        if (missing.isEmpty()) return ""
+        return "Token mein ye permission nahi hai:\n• " + missing.joinToString("\n• ") +
+            "\n\nGitHub > Settings > Developer settings > Fine-grained tokens mein token kholo, " +
+            "Repository access mein $REPO chuno, ye permission do aur token yahan dobara daalo. " +
+            "(codes $contents, $actions)"
+    }
+
     fun releases(): List<Release> {
         val list = JSONArray(call("GET", "/releases?per_page=30"))
         return (0 until list.length()).map { i ->
@@ -217,15 +254,22 @@ class GitHub(private val token: String) {
         call("POST", "/merges", JSONObject().put("base", "main").put("head", branch).put("commit_message", message))
     }
 
-    /** Puts "what is new" where the next release and the app's popup read it from. */
-    fun writeWhatsNew(text: String, branch: String) {
-        writeFile("app/src/main/assets/whatsnew.txt", (text.trim() + "\n").toByteArray(), "What is new [skip ci]", branch)
-        val notes = readFile("docs/EXPERIMENTAL_NOTES.md", branch) ?: return
-        val start = notes.indexOf("<!--new-->")
-        val end = notes.indexOf("<!--/new-->")
-        if (start < 0 || end < start) return
-        val next = notes.substring(0, start + 10) + "\n" + text.trim() + "\n" + notes.substring(end)
-        writeFile("docs/EXPERIMENTAL_NOTES.md", next.toByteArray(), "Release notes [skip ci]", branch)
+    /** Puts "what is new" where the next release and the app's popup read it from, in both wordings. */
+    fun writeWhatsNew(hinglish: String, branch: String, english: String = hinglish) {
+        val assets = "app/src/main/assets"
+        writeFile("$assets/whatsnew.txt", (english.trim() + "\n").toByteArray(), "What is new [skip ci]", branch)
+        writeFile("$assets/whatsnew-hi.txt", (hinglish.trim() + "\n").toByteArray(), "What is new [skip ci]", branch)
+        var notes = readFile("docs/EXPERIMENTAL_NOTES.md", branch) ?: return
+        fun put(tag: String, text: String) {
+            val open = "<!--$tag-->"
+            val start = notes.indexOf(open)
+            val end = notes.indexOf("<!--/$tag-->")
+            if (start < 0 || end < start) return
+            notes = notes.substring(0, start + open.length) + "\n" + text.trim() + "\n" + notes.substring(end)
+        }
+        put("new", english)
+        put("new-hi", hinglish)
+        writeFile("docs/EXPERIMENTAL_NOTES.md", notes.toByteArray(), "Release notes [skip ci]", branch)
     }
 
     fun recentBuilds(): List<String> {

@@ -79,6 +79,21 @@ object Translations {
         }
     }
 
+    /** Every text the app can show, in English. */
+    val keys: List<String> get() = full.map { it[0] }
+
     /** English, Hinglish, Hindi. */
     private val full: List<Array<String>> by lazy { FullText.rows }
+}
+
+/** Puts [args] into the %s places of [template] in order. Other % signs stay as they are. */
+fun fill(template: String, args: Array<out Any?>): String {
+    if (args.isEmpty()) return template
+    val parts = template.split("%s")
+    return buildString {
+        parts.forEachIndexed { i, part ->
+            append(part)
+            if (i < parts.lastIndex) append(args.getOrNull(i)?.toString() ?: "%s")
+        }
+    }
 }
