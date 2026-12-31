@@ -1,5 +1,17 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 31 December 2026, long recordings (v0.4.0-test.14)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- Owner's phone test of the previous build: no game lag at high quality, but recording stopped by
+  itself at 20 minutes. Matching cause: the 3.8 GB file cap (about 21 minutes at 24 Mbps).
+- Cap removed on Android 11 and later; only free storage ends a recording. Android 10 keeps the cap.
+- Android 16 emulator: a 5.4 GB file (89 minutes of made-up frames) was written, read back frame by
+  frame and moved to the Gallery. Hours of real recording are not tested.
+- Known failure in the release run: audio and video out of sync for part of a recording (portrait1080, B).
+- One release run published nothing: the first video frame came 1.3 s late in one session.
+
 ## 31 December 2026, admin name/logo, AI helper, Undo/Redo (v0.4.0-test.13)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
