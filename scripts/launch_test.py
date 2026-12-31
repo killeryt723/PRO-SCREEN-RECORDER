@@ -146,6 +146,30 @@ for name, ok in run(NEW, "new").items():
     lines.append(f"{'PASS' if ok else 'FAIL'}: Android 16: {name}")
     if not ok:
         failed.append(name)
+
+
+def big_file():
+    """A video over 4 GB (90 minutes of one-second frames) is written, read back and moved to the Gallery."""
+    adb("uninstall", PKG, check=False)
+    adb("install", NEW)
+    shell(f"run-as {PKG} mkdir -p shared_prefs")
+    xml = "<?xml version='1.0' encoding='utf-8'?><map><int name='bigFile' value='5400' /></map>"
+    subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'cat > shared_prefs/debug.xml'"], input=xml.encode(), check=True)
+    shell("logcat -c")
+    shell(f"am start -W -n {PKG}/.MainActivity --ei tab 2")
+    for _ in range(120):
+        time.sleep(10)
+        found = re.search(r"PSR_BIG *: (.*)", shell("logcat -d -s PSR_BIG"))
+        if found:
+            return found.group(1).strip()
+    return "FAIL no result after 20 minutes; " + shell("logcat -d -b crash")[-600:]
+
+
+big = big_file()
+ok = big.startswith("PASS")
+lines.append(f"{'PASS' if ok else 'FAIL'}: Android 16: recording file over 4 GB: {big[5:]}")
+if not ok:
+    failed.append("file over 4 GB")
 print("\n".join(lines))
 with open("shots/launch.txt", "w") as out:
     out.write("\n".join(lines) + "\n")

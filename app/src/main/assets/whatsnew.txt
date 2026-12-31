@@ -1,3 +1,1 @@
-• Admin app se app ka naam aur logo badal sakte ho.
-• Admin app mein AI Helper: Hindi mein batao, AI badlav banayega, aapki manzoori ke baad release hoga.
-• Admin app mein Undo, Redo aur Save button.
+• Lambi recording: 20 minute par apne aap band hone wali dikkat theek ki (Android 11 aur upar). Ab storage bharne tak record hota hai.
