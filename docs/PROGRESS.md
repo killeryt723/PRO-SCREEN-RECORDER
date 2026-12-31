@@ -1,5 +1,17 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 31 December 2026, admin name/logo, AI helper, Undo/Redo (v0.4.0-test.13)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- PSR Admin: Undo, Redo, Save; app name and launcher logo (applied by a new build); AI Helper using the
+  owner's free Gemini key (proposal, owner approval, tests on a branch, then release).
+- Release run passed, including install over test.12. The pull request run of the same code recorded
+  audio/video sync failures (sessions B, C) and a 0.1 s gap (D), so the problem is intermittent.
+- Not tested: the AI helper with a real key; name/logo change and publishing with a real token.
+- Owner report: test.12 admin APK gave "package appears to be invalid" on his phone. The published APK
+  checks out (checksum, signature, version code). Cause not found.
+
 ## 29 December 2026, release polish and admin dashboard (v0.4.0-test.12)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
