@@ -2,12 +2,13 @@
 
 **New in this build**
 <!--new-->
-• App kholte hi sabse pehle aapka naam poochha jayega.
-• Naya version aane par "Update now" ya "Update later" chun sakte ho; Settings > New version se baad mein bhi.
-• Naye themes, links aur messages ab bina naya APK ke aa sakte hain.
+• Admin app se app ka naam aur logo badal sakte ho.
+• Admin app mein AI Helper: Hindi mein batao, AI badlav banayega, aapki manzoori ke baad release hoga.
+• Admin app mein Undo, Redo aur Save button.
 <!--/new-->
 
-Admin app (for the owner): dashboard with a live preview, Theme Studio, links, messages and releases.
+Admin app (for the owner): dashboard with a live preview, Theme Studio, links, messages, releases, app name
+and logo, and an AI helper (needs the owner's own free Gemini key; not yet tried with a real key).
 
 **Known problems**
 - App sound can drop for a moment, or be out of step (seen: about 0.5 s, lasting to the end of a recording), around screen rotation.

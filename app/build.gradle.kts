@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The owner's name and logo, saved by the admin app. Without them the app keeps its own.
+val brandName = rootProject.file("branding/name.txt").takeIf { it.exists() }?.readText()
+    ?.filterNot { it in "<>&\"'@?\\\n\r{}$" }?.trim()?.take(30)?.takeIf { it.isNotEmpty() } ?: "Pro Screen Recorder"
+val brandLogo = rootProject.file("branding/res/drawable-nodpi/brand_logo.png").exists()
+
 android {
     namespace = "com.proscreenrecorder"
     compileSdk = 36
@@ -14,9 +19,12 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = System.getenv("APP_VERSION") ?: "0.4.0-experimental"
+        manifestPlaceholders["appName"] = brandName
+        manifestPlaceholders["appIcon"] = if (brandLogo) "@drawable/brand_logo" else "@drawable/ic_app"
     }
     // Theme drawing and the remote settings format are the same files in both apps.
     sourceSets["main"].java.srcDir("../shared/src/main/java")
+    sourceSets["main"].res.srcDir("../branding/res")
     buildFeatures {
         compose = true
         buildConfig = true

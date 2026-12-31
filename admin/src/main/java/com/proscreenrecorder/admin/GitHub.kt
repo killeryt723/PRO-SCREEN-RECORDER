@@ -40,25 +40,26 @@ object TokenStore {
 
     private fun prefs(context: Context) = context.getSharedPreferences("admin", Context.MODE_PRIVATE)
 
-    fun save(context: Context, token: String) {
+    /** [slot] "" is the GitHub token; other secrets the owner types in get their own slot. */
+    fun save(context: Context, token: String, slot: String = "") {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val data = cipher.doFinal(token.toByteArray())
         prefs(context).edit()
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString("token", Base64.encodeToString(data, Base64.NO_WRAP))
+            .putString("iv$slot", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("token$slot", Base64.encodeToString(data, Base64.NO_WRAP))
             .apply()
     }
 
-    fun load(context: Context): String? = runCatching {
+    fun load(context: Context, slot: String = ""): String? = runCatching {
         val p = prefs(context)
-        val iv = Base64.decode(p.getString("iv", null)!!, Base64.NO_WRAP)
-        val data = Base64.decode(p.getString("token", null)!!, Base64.NO_WRAP)
+        val iv = Base64.decode(p.getString("iv$slot", null)!!, Base64.NO_WRAP)
+        val data = Base64.decode(p.getString("token$slot", null)!!, Base64.NO_WRAP)
         Cipher.getInstance("AES/GCM/NoPadding")
             .apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
             .doFinal(data).decodeToString()
     }.getOrNull()
 
-    fun forget(context: Context) = prefs(context).edit().remove("iv").remove("token").apply()
+    fun forget(context: Context, slot: String = "") = prefs(context).edit().remove("iv$slot").remove("token$slot").apply()
 
     /** What this phone's admin app changed, newest first. GitHub keeps its own history too. */
     fun log(context: Context): List<String> =
@@ -110,6 +111,7 @@ class GitHub(private val token: String) {
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
         }
         val code = connection.responseCode
+        if (code == 409 && path == "/merges") throw IOException("App mein beech mein badlav ho chuka hai. Ye kaam hatao aur AI se dobara banwao.")
         if (code == 409 || code == 422) throw IOException("GitHub par beech mein badlav hua hai. Dobara try karo.")
         if (code == 404 && method == "GET" && path.startsWith("/contents/")) return ""
         if (code !in 200..299) {
@@ -163,6 +165,67 @@ class GitHub(private val token: String) {
     /** Asks GitHub Actions to build, test and publish a new experimental release from main. */
     fun buildAndPublish() {
         call("POST", "/actions/workflows/android.yml/dispatches", JSONObject().put("ref", "main"))
+    }
+
+    /** Every file on main, as path to size. */
+    fun files(): List<Pair<String, Int>> {
+        val tree = JSONObject(call("GET", "/git/trees/main?recursive=1")).getJSONArray("tree")
+        return (0 until tree.length()).map { tree.getJSONObject(it) }.filter { it.getString("type") == "blob" }
+            .map { it.getString("path") to it.optInt("size") }
+    }
+
+    private fun entry(path: String, ref: String): JSONObject? =
+        call("GET", "/contents/$path?ref=$ref").takeIf { it.isNotEmpty() }?.let(::JSONObject)
+
+    /** A text file's content, or null when there is no such file. */
+    fun readFile(path: String, ref: String = "main"): String? =
+        entry(path, ref)?.let { Base64.decode(it.getString("content"), Base64.DEFAULT).decodeToString() }
+
+    fun writeFile(path: String, content: ByteArray, message: String, branch: String = "main") {
+        val body = JSONObject().put("message", message).put("branch", branch)
+            .put("content", Base64.encodeToString(content, Base64.NO_WRAP))
+        entry(path, branch)?.let { body.put("sha", it.getString("sha")) }
+        call("PUT", "/contents/$path", body)
+    }
+
+    fun head(branch: String): String =
+        JSONObject(call("GET", "/git/ref/heads/$branch")).getJSONObject("object").getString("sha")
+
+    fun createBranch(branch: String) {
+        call("POST", "/git/refs", JSONObject().put("ref", "refs/heads/$branch").put("sha", head("main")))
+    }
+
+    fun deleteBranch(branch: String) {
+        call("DELETE", "/git/refs/heads/$branch")
+    }
+
+    /** Runs all tests on a branch. Nothing is published from a branch other than main. */
+    fun testBranch(branch: String) {
+        call("POST", "/actions/workflows/android.yml/dispatches", JSONObject().put("ref", branch))
+    }
+
+    /** "success", "failure"… for the newest test run of exactly what the branch holds now; "" when none yet. */
+    fun testResult(branch: String): String {
+        val sha = head(branch)
+        val runs = JSONObject(call("GET", "/actions/runs?per_page=10&branch=$branch")).getJSONArray("workflow_runs")
+        val run = (0 until runs.length()).map { runs.getJSONObject(it) }.firstOrNull { it.getString("head_sha") == sha }
+            ?: return ""
+        return if (run.getString("status") == "completed") run.getString("conclusion") else "running"
+    }
+
+    fun merge(branch: String, message: String) {
+        call("POST", "/merges", JSONObject().put("base", "main").put("head", branch).put("commit_message", message))
+    }
+
+    /** Puts "what is new" where the next release and the app's popup read it from. */
+    fun writeWhatsNew(text: String, branch: String) {
+        writeFile("app/src/main/assets/whatsnew.txt", (text.trim() + "\n").toByteArray(), "What is new [skip ci]", branch)
+        val notes = readFile("docs/EXPERIMENTAL_NOTES.md", branch) ?: return
+        val start = notes.indexOf("<!--new-->")
+        val end = notes.indexOf("<!--/new-->")
+        if (start < 0 || end < start) return
+        val next = notes.substring(0, start + 10) + "\n" + text.trim() + "\n" + notes.substring(end)
+        writeFile("docs/EXPERIMENTAL_NOTES.md", next.toByteArray(), "Release notes [skip ci]", branch)
     }
 
     fun recentBuilds(): List<String> {
