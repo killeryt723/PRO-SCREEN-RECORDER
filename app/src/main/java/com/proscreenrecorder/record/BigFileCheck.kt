@@ -30,9 +30,11 @@ object BigFileCheck {
         val track = muxer.addTrack(format)
         val sample = ByteBuffer.allocateDirect(FRAME)
         sample.put(key)
+        // Padding and markers avoid zero bytes: 00 00 00 01 would be read as the start of a new H.264 unit.
+        while (sample.hasRemaining()) sample.put(-1)
         for (i in 0 until frames) {
             sample.clear()
-            sample.putLong(FRAME - 8, i.toLong())
+            sample.putLong(FRAME - 8, marker(i))
             val info = MediaCodec.BufferInfo().apply { set(0, FRAME, i * 1_000_000L, MediaCodec.BUFFER_FLAG_KEY_FRAME) }
             muxer.write(track, sample, info)
             // Do not let samples pile up in memory faster than the disk takes them.
@@ -52,7 +54,7 @@ object BigFileCheck {
         while (true) {
             val n = reader.readSampleData(read, 0)
             if (n < 0) break
-            check(n >= 8 && read.getLong(n - 8) == count.toLong()) { "frame $count of $frames is damaged" }
+            check(n >= 8 && read.getLong(n - 8) == marker(count)) { "frame $count of $frames is damaged" }
             lastUs = reader.sampleTime
             count++
             reader.advance()
@@ -66,6 +68,10 @@ object BigFileCheck {
         library.delete(saved)
         return "$size bytes, $count frames, ${lastUs / 60_000_000} minutes"
     }
+
+    /** The frame number in eight bytes, seven bits each, with the top bit always set. */
+    private fun marker(i: Int): Long =
+        (0 until 8).fold(0L) { value, k -> value or ((((i.toLong() shr (7 * k)) and 0x7F) or 0x80) shl (8 * k)) }
 
     /** A real H.264 key frame and its format, from this device's encoder. */
     private fun keyFrame(): Pair<MediaFormat, ByteArray> {
