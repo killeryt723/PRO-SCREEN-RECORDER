@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -114,7 +115,7 @@ class ScreenshotService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_shot)
-            .setContentTitle("Taking a screenshot")
+            .setContentTitle(tr("Taking a screenshot"))
             .build()
     }
 

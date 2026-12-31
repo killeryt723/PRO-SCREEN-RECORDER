@@ -17,8 +17,9 @@ object ReleaseRules {
     }
 
     /** The part of the release notes written for users, without test reports or hidden lines. */
-    fun whatsNew(notes: String): String {
-        val marked = notes.substringAfter("<!--new-->", "").substringBefore("<!--/new-->")
+    fun whatsNew(notes: String, hinglish: Boolean = false): String {
+        val own = if (hinglish) notes.substringAfter("<!--new-hi-->", "").substringBefore("<!--/new-hi-->") else ""
+        val marked = own.ifBlank { notes.substringAfter("<!--new-->", "").substringBefore("<!--/new-->") }
         return marked.ifBlank { notes.substringBefore("**Automated") }.replace(Regex("<!--.*?-->"), "").trim()
     }
 

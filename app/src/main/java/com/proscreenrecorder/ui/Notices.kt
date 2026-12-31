@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +63,7 @@ private fun Message(title: String, text: String, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(title) },
         text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { Text(text) } },
-        confirmButton = { Button(onClick = onClose) { Text("Theek hai") } },
+        confirmButton = { Button(onClick = onClose) { Text("OK") } },
     )
 }
 
@@ -74,12 +73,12 @@ fun NewsPopups() {
     if (News.updated) {
         val config = Remote.config
         val own = config.whatsNew.takeIf { it.isNotBlank() && config.whatsNewVersion == BuildConfig.VERSION_NAME }
-        val text = own ?: runCatching { context.assets.open("whatsnew.txt").bufferedReader().use { it.readText() } }
-            .getOrDefault("App update ho gaya hai.")
-        Message("Is version mein naya kya hai", text.trim()) { News.seenVersion(context) }
+        val text = own ?: runCatching { context.assets.open(if (Words.language.hinglish) "whatsnew-hi.txt" else "whatsnew.txt").bufferedReader().use { it.readText() } }
+            .getOrDefault("The app has been updated.")
+        Message("What's new in this version", text.trim()) { News.seenVersion(context) }
         return
     }
     News.pendingNotice()?.let { notice ->
-        Message(notice.title.ifBlank { "Naya update" }, notice.text) { News.seenNotice(context, notice.id) }
+        Message(notice.title.ifBlank { "New message" }, notice.text) { News.seenNotice(context, notice.id) }
     }
 }

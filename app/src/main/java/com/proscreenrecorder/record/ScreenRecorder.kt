@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -55,7 +56,7 @@ class ScreenRecorder(
         )
         next.run()
         return if (next.reduced) {
-            "Encoder limit: recording at ${next.size.width}x${next.size.height}, ${next.fps} FPS"
+            tr("Encoder limit: recording at %s, %s FPS", "${next.size.width}x${next.size.height}", next.fps)
         } else {
             null
         }

@@ -20,6 +20,7 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = System.getenv("APP_VERSION") ?: "0.4.0-experimental"
         manifestPlaceholders["appName"] = brandName
+        buildConfigField("String", "APP_NAME", "\"$brandName\"")
         manifestPlaceholders["appIcon"] = if (brandLogo) "@drawable/brand_logo" else "@drawable/ic_app"
     }
     // Theme drawing and the remote settings format are the same files in both apps.

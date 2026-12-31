@@ -1,5 +1,6 @@
 package com.proscreenrecorder.update
 
+import com.proscreenrecorder.ui.tr
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -33,8 +34,8 @@ class ReplacedReceiver : BroadcastReceiver() {
             7,
             Notification.Builder(context, "updates")
                 .setSmallIcon(R.drawable.ic_record)
-                .setContentTitle("Pro Screen Recorder was updated")
-                .setContentText("Tap to open")
+                .setContentTitle(tr("Pro Screen Recorder was updated"))
+                .setContentText(tr("Tap to open"))
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .build(),

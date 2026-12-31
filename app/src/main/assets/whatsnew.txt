@@ -1,1 +1,4 @@
-• Lambi recording: 20 minute par apne aap band hone wali dikkat theek ki (Android 11 aur upar). Ab storage bharne tak record hota hai.
+• Choose your language in Settings (English, Hinglish, Hindi and many more).
+• Your phone's processor is now shown by its real name.
+• No recording time limit (Android 11 and later).
+• A cleaner update message.

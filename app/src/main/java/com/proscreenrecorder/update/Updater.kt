@@ -1,5 +1,7 @@
 package com.proscreenrecorder.update
 
+import com.proscreenrecorder.ui.tr
+import com.proscreenrecorder.ui.Words
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -93,7 +95,7 @@ object Updater {
     fun check(context: Context) {
         if (busy) return
         busy = true
-        status = "Check ho raha hai…"
+        status = tr("Checking…")
         val app = context.applicationContext
         thread(name = "update-check") {
             runCatching { newest(app) }.fold(
@@ -102,7 +104,7 @@ object Updater {
                     available = it
                     status = ""
                 },
-                { status = "Check nahi ho paya. Internet dekh kar dobara try karo." },
+                { status = tr("Could not check. Look at the internet connection and try again.") },
             )
             busy = false
         }
@@ -134,7 +136,7 @@ object Updater {
                 val digest = asset.optString("digest")
                 if (name.startsWith("ProScreenRecorder-") && name.endsWith(".apk") && digest.startsWith("sha256:")) {
                     best = Update(
-                        version, ReleaseRules.whatsNew(notes),
+                        version, ReleaseRules.whatsNew(notes, Words.language.hinglish),
                         asset.getString("browser_download_url"), asset.getLong("size"), digest.removePrefix("sha256:"),
                     )
                 }
@@ -158,7 +160,7 @@ object Updater {
         val update = available ?: return
         if (busy) return
         if (!context.packageManager.canRequestPackageInstalls()) {
-            status = "Is app ko install karne ki permission do, phir \"Update now\" dubara dabao."
+            status = tr("Allow this app to install updates, then tap \"Update now\" again.")
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -182,21 +184,21 @@ object Updater {
                             output.write(buffer, 0, n)
                             hash.update(buffer, 0, n)
                             done += n
-                            status = "Download ho raha hai ${done * 100 / maxOf(1, update.size)}%"
+                            status = tr("Downloading %s", "${done * 100 / maxOf(1, update.size)}%")
                         }
                     }
                 }
                 val got = hash.digest().joinToString("") { "%02x".format(it) }
                 check(got.equals(update.sha256, true)) { "the download is damaged (checksum differs)" }
                 verify(app, file)
-                status = "Download ho gaya. Ab Android ke screen par Install dabao."
+                status = tr("Downloaded. Now tap Install on Android's screen.")
                 prefs(app).edit().putLong("reopen", System.currentTimeMillis()).commit()
                 val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 app.startActivity(
                     Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
                 )
-            }.onFailure { status = "Update ruk gaya: ${it.message}" }
+            }.onFailure { status = tr("Update stopped: %s", it.message) }
             busy = false
         }
     }

@@ -16,7 +16,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.proscreenrecorder.BuildConfig
 import com.proscreenrecorder.data.Library
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.update.Remote
@@ -69,19 +69,20 @@ fun SettingsScreen(
     fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     Screen("Settings") {
+        Section("Language", Words.language.label, open, toggle) { LanguageList() }
         Section("Your name", Profile.name.ifEmpty { "Not set" }, open, toggle) {
             var typed by remember { mutableStateOf(Profile.name) }
             NameField(typed) { typed = it }
             TextButton(onClick = { Profile.save(context, typed); open = null }) { Text("Save name") }
         }
-        Section("Capture mode", "${if (config.singleApp) "Single app" else "Full screen"} · ${config.orientation.label}", open, toggle) {
+        Section("Capture mode", "${tr(if (config.singleApp) "Single app" else "Full screen")} · ${tr(config.orientation.label)}", open, toggle) {
             CaptureOptions(config, onConfig)
         }
         Section("Video quality", "${config.shortSide}p · ${config.fps} FPS · ${config.mbps} Mbps", open, toggle) {
             QualityOptions(config, onConfig)
         }
         Section("Audio", config.audio.label, open, toggle) { AudioOptions(config, onConfig) }
-        Section("Appearance", "${preset.label} · ${mode.label}", open, toggle) {
+        Section("Appearance", "${tr(preset.label)} · ${tr(mode.label)}", open, toggle) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Light / Dark", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 ThemeToggle()
@@ -102,11 +103,11 @@ fun SettingsScreen(
         Section("Device & performance", "Specs and encoder support", open, toggle) {
             OutlinedButton(onClick = onDevice) { Text("Open device dashboard") }
         }
-        Section("Storage", "${Formatter.formatFileSize(context, Library(context).freeBytes())} free", open, toggle) {
+        Section("Storage", tr("%s free", Formatter.formatFileSize(context, Library(context).freeBytes())), open, toggle) {
             Text("New recordings are in the Gallery (Movies/ProScreenRecorder). Videos you Save in App are private to this app; uninstalling or clearing data deletes them.")
         }
         Section("Privacy & permissions", "Recordings stay on this phone", open, toggle) {
-            Text("Microphone and audio capture: ${if (granted(Manifest.permission.RECORD_AUDIO)) "allowed" else "not allowed"}")
+            Text(tr(if (granted(Manifest.permission.RECORD_AUDIO)) "Microphone and audio capture: allowed" else "Microphone and audio capture: not allowed"))
             Text("Android asks before every screen capture.")
             OutlinedButton(onClick = {
                 context.startActivity(
@@ -123,10 +124,10 @@ fun SettingsScreen(
         val latest = Updater.available
         Section(
             "New version",
-            if (latest != null) "Naya version ${versionLabel(latest.version)} aa gaya hai" else "Aapka version ${versionLabel()}",
+            if (latest != null) tr("New version %s available", versionLabel(latest.version)) else tr("Your version %s", versionLabel()),
             open, toggle,
         ) { UpdatePanel() }
-        Section("About", "Pro Screen Recorder ${versionLabel()}", open, toggle) {
+        Section("About", "${BuildConfig.APP_NAME} ${versionLabel()}", open, toggle) {
             Text("Screen recording with game sound and your voice. Recordings stay on your phone.")
         }
     }

@@ -4,6 +4,8 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
+import com.proscreenrecorder.BuildConfig
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.scale
@@ -26,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -179,17 +180,25 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
     Screen(null) {
         GlowCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(R.drawable.ic_record, p.primary, 44)
+                // The owner's logo, when the admin app has published one.
+                val logo = remember { context.resources.getIdentifier("brand_logo", "drawable", context.packageName) }
+                if (logo != 0) {
+                    Image(painterResource(logo), null, Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)))
+                } else {
+                    IconTile(R.drawable.ic_record, p.primary, 44)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     val name = Profile.name
+                    // The owner's name for the app: from the live settings, else the one it was built with.
+                    val title = remote.appTitle.ifBlank { BuildConfig.APP_NAME.takeIf { it != "Pro Screen Recorder" }.orEmpty() }
                     Text(
-                        name.ifEmpty { remote.appTitle.ifBlank { "Pro Screen" } }, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp,
+                        name.ifEmpty { title.ifBlank { "Pro Screen" } }, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         remote.tagline.ifBlank {
-                            if (name.isEmpty()) "RECORDER" else remote.appTitle.ifBlank { "PRO SCREEN RECORDER" }.uppercase()
+                            if (name.isEmpty()) "RECORDER" else title.ifBlank { "PRO SCREEN RECORDER" }.uppercase()
                         },
                         fontWeight = FontWeight.ExtraBold, fontSize = if (name.isEmpty()) 13.sp else 10.sp,
                         color = p.primary, letterSpacing = if (name.isEmpty()) 3.sp else 1.sp, maxLines = 1,
@@ -197,7 +206,7 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
                 }
                 if (RecorderState.recording) {
                     Text(
-                        "● " + if (RecorderState.paused) "Paused" else "Recording",
+                        tr(if (RecorderState.paused) "Paused" else "● Recording"),
                         fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(end = 8.dp).border(1.dp, p.primary.copy(alpha = 0.5f), CircleShape)
                             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -223,22 +232,22 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
             Phone3D(p.primary, Modifier.fillMaxWidth().height(190.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Spec("Model", device.model, Modifier.fillMaxWidth())
+                Spec("Processor", device.cpu, Modifier.fillMaxWidth())
                 listOf(
                     ("Display" to device.display) to ("Refresh" to device.refresh),
-                    ("CPU" to device.cpu) to ("OS" to device.os),
+                    ("OS" to device.os) to ("RAM" to device.ram),
                 ).forEach { (left, right) ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Spec(left.first, left.second, Modifier.weight(1f))
                         Spec(right.first, right.second, Modifier.weight(1f))
                     }
                 }
-                Spec("RAM", device.ram, Modifier.fillMaxWidth())
             }
         }
         FeatureCard(
             Orange, R.drawable.ic_record, remote.record.title.ifBlank { "SCREEN RECORD" },
             remote.record.subtitle.ifBlank { "Full screen or a single app" },
-            listOf("Up to ${config.shortSide}p", "${config.fps} FPS", "${config.mbps} Mbps"),
+            listOf(tr("Up to %sp", config.shortSide), "${config.fps} FPS", "${config.mbps} Mbps"),
             if (RecorderState.recording) "OPEN RECORDING CONTROLS  →" else "SET UP & RECORD  →", onRecord,
         )
         FeatureCard(
@@ -249,7 +258,7 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
         FeatureCard(
             Teal, R.drawable.ic_videos, remote.videos.title.ifBlank { "MY VIDEOS" },
             remote.videos.subtitle.ifBlank { "Play and share your recordings" },
-            listOf("$free free"), "OPEN VIDEOS  →", onVideos,
+            listOf(tr("%s free", free)), "OPEN VIDEOS  →", onVideos,
         )
         remote.links.filter { it.onHome }.forEach { link ->
             GradientButton(link.title, p.primary, { openLink(context, link.url) })

@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Service
@@ -313,7 +314,7 @@ class FloatingControlsService : Service() {
                 if (RecorderState.waiting) {
                     send(RecorderService.NOW)
                 } else if (RecorderState.saving) {
-                    Toast.makeText(this, "Still saving the last recording, try again in a moment", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, tr("Still saving the last recording, try again in a moment"), Toast.LENGTH_SHORT).show()
                 } else {
                     openScreen(CapturePromptActivity.intent(this, screenshot = false))
                 }
@@ -375,7 +376,7 @@ class FloatingControlsService : Service() {
                 setPadding(item / 4, item / 4, item / 4, item / 4)
                 background = circle(Color.WHITE)
                 elevation = dp(4).toFloat()
-                contentDescription = entry.label
+                contentDescription = tr(entry.label)
                 setOnClickListener {
                     // Act first: Android 15 and later only let an app open a screen from the
                     // background while one of its windows is still showing.

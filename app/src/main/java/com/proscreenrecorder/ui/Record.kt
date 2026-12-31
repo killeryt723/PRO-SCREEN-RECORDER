@@ -25,7 +25,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -207,9 +206,14 @@ fun RecordScreen(
                     Limits.maxFile(Build.VERSION.SDK_INT),
                 )
                 Text(
-                    "One recording can hold about $minutes min of fast-moving video at this bitrate. " +
-                        "It then stops and saves by itself. Moving it to the Gallery needs the same space again, " +
-                        "otherwise it stays in the app's Videos.",
+                    tr(
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            "No time limit: recording goes on until you stop it. Free storage is about %s min at this quality; if the phone fills up, the video is saved."
+                        } else {
+                            "On Android 10 one recording stops at 3.8 GB, about %s min at this quality, and is saved."
+                        },
+                        minutes,
+                    ),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -252,11 +256,11 @@ fun AudioOptions(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
         Option(config.audio == mode, true, icon, mode.label, detail) { onConfig(config.copy(audio = mode)) }
     }
     if (config.audio.usesSystem) {
-        Text("System volume ${(config.systemGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
+        Text(tr("System volume %s", "${(config.systemGain * 100).toInt()}%"), Modifier.padding(top = 10.dp))
         Slider(config.systemGain, { onConfig(config.copy(systemGain = it)) }, valueRange = 0f..2f)
     }
     if (config.audio.usesMic) {
-        Text("Mic volume ${(config.micGain * 100).toInt()}%", Modifier.padding(top = 10.dp))
+        Text(tr("Mic volume %s", "${(config.micGain * 100).toInt()}%"), Modifier.padding(top = 10.dp))
         Slider(config.micGain, { onConfig(config.copy(micGain = it)) }, valueRange = 0f..2f)
     }
 }
@@ -289,11 +293,10 @@ fun RecommendedCard(config: RecordConfig, onConfig: (RecordConfig) -> Unit) {
     val device = remember { DeviceInfo.read(context) }
     val best = remember(config) { DeviceInfo.recommended(context, config) }
     GlowCard {
-        Text("Recommended for ${device.model}", fontWeight = FontWeight.Bold)
+        Text(tr("Recommended for %s", device.model), fontWeight = FontWeight.Bold)
         Text(
-            "${best.orientation.label} · up to ${best.shortSide}p · ${best.fps} FPS · ${best.mbps} Mbps. " +
-                "A game keeps the screen's full sharpness even if you start in portrait. " +
-                "The video is square: crop it to 16:9 when editing a game.",
+            "${tr(best.orientation.label)} · ${tr("Up to %sp", best.shortSide)} · ${best.fps} FPS · ${best.mbps} Mbps\n" +
+                tr("A game keeps the screen's full sharpness even if you start in portrait. The video is square: crop it to 16:9 when editing a game."),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (best == config) {

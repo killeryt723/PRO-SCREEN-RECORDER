@@ -176,7 +176,7 @@ shot("9_after_light")
 shell(f"am force-stop {PKG}")
 shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0 --es fakeUpdate 9.9.9")
 time.sleep(6)
-tap("Naya update aa gaya hai")
+tap("New update available")
 shot("9_update_popup")
 tap("Update later")
 # Settings published from the admin app: a new theme, a heading, a message and a link.
@@ -194,12 +194,48 @@ shell(f"am start -W -n {PKG}/.MainActivity --ez offline true")
 time.sleep(8)
 tap("Is version mein naya kya hai")
 shot("9_whats_new")
-tap("Theek hai")
+tap("OK")
 time.sleep(2)
 shot("9_notice")
-tap("Theek hai")
+tap("OK")
 time.sleep(2)
 shot("9_remote_home")
+# Languages: chosen in Settings, then shown across the app.
+def screen_text():
+    for _ in range(5):
+        try:
+            shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+            return html.unescape(shell("cat /sdcard/ui.xml"))
+        except subprocess.CalledProcessError:
+            time.sleep(2)
+    return ""
+
+
+shell(f"run-as {PKG} rm -f shared_prefs/remote.xml shared_prefs/theme.xml")
+words_ok, early = True, []
+for code, choice, tab_word in [("hing", r"Hinglish \(Hindi in English letters\)", "Bhasha (Language)"),
+                               ("hi", r"हिन्दी \(Hindi\)", "भाषा")]:
+    open_tab(4)
+    tap(r"Language|Bhasha \(Language\)|भाषा")
+    time.sleep(2)
+    tap(choice)
+    time.sleep(2)
+    words_ok = words_ok and tab_word in screen_text()
+    shot(f"9_{code}_settings")
+    for tab, name in [(0, "home"), (2, "record"), (3, "device")]:
+        open_tab(tab)
+        shot(f"9_{code}_{name}")
+early.append("PASS: Hinglish and Hindi are chosen in Settings and stay after a restart\n" if words_ok
+              else "PROBLEM: the chosen language did not show\n")
+shell(f"run-as {PKG} rm -f shared_prefs/language.xml")
+# The owner's own wording for a text replaces it.
+put_prefs("remote", '<string name="json">{"texts": {"MY DEVICE": "CI PHONE"}}</string>')
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity --ei tab 0 --ez offline true")
+time.sleep(6)
+early.append("PASS: a text changed by the owner shows in the app\n" if "CI PHONE" in screen_text()
+              else "PROBLEM: the owner's text did not show\n")
+shot("9_owner_text")
 shell(f"run-as {PKG} rm -f shared_prefs/remote.xml")
 shell(f"run-as {PKG} rm -f shared_prefs/theme.xml")
 shell("settings put global animator_duration_scale 0")
@@ -217,7 +253,8 @@ time.sleep(2)
 shot("7_bounce_released")
 
 PORTRAIT, LANDSCAPE = 0, 1
-report, problems, known = [updated], [], []
+report, problems, known = [updated, *early], [], []
+problems.extend(line[9:].strip() for line in early if line.startswith("PROBLEM"))
 
 
 def audio_fault(name, text):

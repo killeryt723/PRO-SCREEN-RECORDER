@@ -55,6 +55,8 @@ data class AppConfig(
     val whatsNew: String = "",
     /** False offers phones only releases marked stable. */
     val includeTest: Boolean = true,
+    /** The owner's own wording for app texts, by their English original. */
+    val texts: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): String = JSONObject()
         .put("themes", JSONArray(themes.map { t ->
@@ -71,6 +73,7 @@ data class AppConfig(
         .put("links", JSONArray(links.map { JSONObject().put("title", it.title).put("url", it.url).put("onHome", it.onHome) }))
         .put("notice", notice?.let { JSONObject().put("id", it.id).put("title", it.title).put("text", it.text) })
         .put("whatsNewVersion", whatsNewVersion).put("whatsNew", whatsNew).put("includeTest", includeTest)
+        .put("texts", JSONObject().also { o -> texts.forEach { (k, v) -> o.put(k, v) } })
         .toString(2)
 
     private fun card(c: CardText) = JSONObject().put("title", c.title).put("subtitle", c.subtitle)
@@ -122,8 +125,18 @@ data class AppConfig(
                     if (url.isEmpty() || title.isBlank()) null else LinkSpec(title, url, l.optBoolean("onHome"))
                 },
                 notice, o.text("whatsNewVersion", 30), o.text("whatsNew", 1500), o.optBoolean("includeTest", true),
+                texts(o.optJSONObject("texts")),
             )
         }.getOrNull()
+
+        private fun texts(o: JSONObject?): Map<String, String> {
+            if (o == null) return emptyMap()
+            return o.keys().asSequence()
+                .filter { it.isNotEmpty() && it.length <= 600 }
+                .map { it to o.optString(it).take(600) }
+                .filter { it.second.isNotBlank() }
+                .take(400).toMap()
+        }
 
         /** The changes from [old] to [new], in Hindi written with English letters, one per line. */
         fun changes(old: AppConfig, new: AppConfig): List<String> = buildList {
@@ -144,6 +157,10 @@ data class AppConfig(
             val newLinks = new.links.map { it.title to it.url }.toSet()
             new.links.filter { (it.title to it.url) !in oldLinks }.forEach { add("Naya link juda hai: ${it.title}") }
             old.links.filter { (it.title to it.url) !in newLinks }.forEach { add("Link hata diya gaya hai: ${it.title}") }
+            new.texts.filter { old.texts[it.key] != it.value }.forEach {
+                add("Text badla: \"${it.key.take(40)}\" → \"${it.value.take(40)}\"")
+            }
+            old.texts.keys.filter { it !in new.texts }.forEach { add("Text wapas original: \"${it.take(40)}\"") }
             if (old.whatsNew != new.whatsNew) add("\"Naya kya hai\" wala text badla hai")
             if (old.includeTest != new.includeTest) {
                 add(if (new.includeTest) "Ab har naya version update mein aayega" else "Ab sirf stable version update mein aayenge")

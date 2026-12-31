@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.Manifest
 import android.app.Activity
 import android.app.Notification
@@ -109,7 +110,7 @@ class RecorderService : Service() {
         var note: String? = null
         if (config.audio != AudioMode.NONE && !micAllowed) {
             config = config.copy(audio = AudioMode.NONE)
-            note = "Audio permission denied: recording without audio"
+            note = tr("Audio permission denied: recording without audio")
         }
         try {
             var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
@@ -158,7 +159,7 @@ class RecorderService : Service() {
     }
 
     private fun fail(e: Exception) {
-        RecorderState.message = "Could not start recording: ${e.message}"
+        RecorderState.message = tr("Could not start recording: %s", e.message)
         recorder?.let { runCatching { it.stop() } }
         recorder = null
         file?.delete()
@@ -205,8 +206,8 @@ class RecorderService : Service() {
         }
         poll = look
         look.run()
-        RecorderState.message = "Waiting: recording starts when your game turns the screen landscape. " +
-            "For portrait, tap Record now in the notification, or wait 30 seconds."
+        RecorderState.message =
+            tr("Waiting: recording starts when your game turns the screen landscape. For portrait, tap Record now in the notification, or wait 30 seconds.")
         Toast.makeText(this, RecorderState.message, Toast.LENGTH_LONG).show()
     }
 
@@ -220,7 +221,7 @@ class RecorderService : Service() {
 
     private fun cancelCountdown() {
         stopWaiting()
-        RecorderState.message = "Recording cancelled"
+        RecorderState.message = tr("Recording cancelled")
         projection?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -239,17 +240,17 @@ class RecorderService : Service() {
             projection?.stop()
             var result = if (!ok) {
                 target.delete()
-                "Recording failed: no video was saved"
+                tr("Recording failed: no video was saved")
             } else {
                 runCatching { Library(this).moveToGallery(target) }
-                    .fold({ "Saved to Gallery" }, { "Saved in app only. Could not move it to the Gallery: ${it.message}" })
+                    .fold({ tr("Saved to Gallery") }, { tr("Saved in app only. Could not move it to the Gallery: %s", it.message) })
             }
             if (ok && r.noAudio) {
-                result += "\nThe phone delivered no audio, so this video has no sound."
+                result += "\n" + tr("The phone delivered no audio, so this video has no sound.")
             } else if (ok && r.systemSilent) {
-                result += "\nNo app sound was captured. The app may block audio capture, or nothing was playing."
+                result += "\n" + tr("No app sound was captured. The app may block audio capture, or nothing was playing.")
             }
-            stopReason?.let { result = "$it\n$result" }
+            stopReason?.let { result = "${tr(it)}\n$result" }
             main.post {
                 RecorderState.saving = false
                 RecorderState.message = result
@@ -271,8 +272,8 @@ class RecorderService : Service() {
         if (pending != null) {
             return Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.presence_video_online)
-                .setContentTitle("Waiting to record")
-                .setContentText("Starts when the screen turns landscape")
+                .setContentTitle(tr("Waiting to record"))
+                .setContentText(tr("Starts when the screen turns landscape"))
                 .setOngoing(true)
                 .addAction(action(NOW, "Record now"))
                 .addAction(action(STOP, "Cancel"))
@@ -282,7 +283,7 @@ class RecorderService : Service() {
         val paused = RecorderState.paused
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.presence_video_online)
-            .setContentTitle(if (paused) "Recording paused" else "Recording screen")
+            .setContentTitle(tr(if (paused) "Recording paused" else "Recording screen"))
             .setOngoing(true)
             .addAction(if (paused) action(RESUME, "Resume") else action(PAUSE, "Pause"))
             .addAction(action(STOP, "Stop"))

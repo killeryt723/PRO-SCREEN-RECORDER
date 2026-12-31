@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -99,7 +100,7 @@ internal class ToolsOverlay(
     ).apply { topMargin = dp(10) }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
-        text = value
+        text = tr(value)
         textSize = size
         setTextColor(color)
         gravity = Gravity.CENTER_VERTICAL
@@ -169,9 +170,9 @@ internal class ToolsOverlay(
 
     /** A setting that opens its choices underneath. It cannot change in the middle of a recording. */
     private fun choice(name: String, value: String, options: List<Pair<String, RecordConfig>>) {
-        row(name, "$value  ${if (expanded == name) "\u25b4" else "\u25be"}", soft) {
+        row(name, "${tr(value)}  ${if (expanded == name) "\u25b4" else "\u25be"}", soft) {
             if (RecorderState.recording) {
-                Toast.makeText(context, "Stop recording to change this", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Stop recording to change this"), Toast.LENGTH_SHORT).show()
             } else {
                 expanded = if (expanded == name) null else name
                 fill()

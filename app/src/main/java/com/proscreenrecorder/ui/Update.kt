@@ -11,7 +11,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,14 +34,14 @@ fun UpdatePopup() {
     if (Updater.dismissed == update.version || RecorderState.recording) return
     AlertDialog(
         onDismissRequest = { Updater.dismiss() },
-        title = { Text("Naya update aa gaya hai") },
+        title = { Text("New update available") },
         text = {
             Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                Text("Version ${versionLabel(update.version)}", fontWeight = FontWeight.Bold)
+                Text(tr("Version %s", versionLabel(update.version)), fontWeight = FontWeight.Bold)
                 if (Updater.status.isNotEmpty()) Text(Updater.status, color = MaterialTheme.colorScheme.primary)
                 Text(update.notes.take(600), fontSize = 13.sp)
                 Text(
-                    "\"Update later\" dabane par baad mein Settings > New version se update kar sakte ho.",
+                    "You can also update later from Settings > New version.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -58,7 +57,7 @@ fun UpdateCard() {
     val context = LocalContext.current
     val update = Updater.available ?: return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Naya version ${versionLabel(update.version)} aa gaya hai", fontWeight = FontWeight.Bold)
+        Text(tr("New version %s available", versionLabel(update.version)), fontWeight = FontWeight.Bold)
         Text(update.notes.take(600), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (Updater.status.isNotEmpty()) Text(Updater.status, fontSize = 13.sp)
         Button(onClick = { Updater.install(context) }, enabled = !Updater.busy && !RecorderState.recording) {
@@ -74,10 +73,7 @@ fun UpdatePanel() {
     var automatic by remember { mutableStateOf(Updater.automatic(context)) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Naya version aane par app kholte hi message aata hai.\n" +
-                "1. \"Update now\" dabao, app update download karega.\n" +
-                "2. Android poochhe to \"Install\" dabao. Aapke videos aur settings waise hi rahenge.\n" +
-                "Agar \"Update later\" dabaya tha, to yahin se kabhi bhi update kar sakte ho.",
+            "Tap \"Update now\", then \"Install\" when Android asks. Your videos and settings stay as they are.",
             fontSize = 13.sp,
         )
         if (Updater.available != null) {
@@ -86,12 +82,12 @@ fun UpdatePanel() {
             if (Updater.status.isNotEmpty()) {
                 Text(Updater.status, fontSize = 13.sp)
             } else {
-                Text("Aapke paas sabse naya version hai.", fontWeight = FontWeight.SemiBold)
+                Text("You have the latest version.", fontWeight = FontWeight.SemiBold)
             }
-            Button(onClick = { Updater.check(context) }, enabled = !Updater.busy) { Text("Naya version check karo") }
+            Button(onClick = { Updater.check(context) }, enabled = !Updater.busy) { Text("Check for a new version") }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("App kholte hi update check karo", Modifier.weight(1f), fontSize = 13.sp)
+            Text("Check for updates when the app opens", Modifier.weight(1f), fontSize = 13.sp)
             Switch(automatic, { automatic = it; Updater.setAutomatic(context, it) })
         }
     }
