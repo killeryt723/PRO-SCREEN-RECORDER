@@ -204,10 +204,12 @@ fun RecordScreen(
                 QualityOptions(config, onConfig)
                 val minutes = Limits.minutes(
                     Library(context).freeBytes(), config.mbps, config.audio != AudioMode.NONE,
+                    Limits.maxFile(Build.VERSION.SDK_INT),
                 )
                 Text(
                     "One recording can hold about $minutes min of fast-moving video at this bitrate. " +
-                        "It then stops and saves by itself.",
+                        "It then stops and saves by itself. Moving it to the Gallery needs the same space again, " +
+                        "otherwise it stays in the app's Videos.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

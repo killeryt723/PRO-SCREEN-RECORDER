@@ -32,7 +32,7 @@ jobs:
   build:
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +69,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           mkdir -p shots
-          sudo rm -rf /usr/share/dotnet /opt/ghc
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - name: Emulator screenshots and recording test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -88,7 +88,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          disk-size: 4096M
+          disk-size: 16384M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
           script: python3 scripts/launch_test.py
       - name: Save screenshots to the ci-shots branch
@@ -124,6 +124,7 @@ jobs:
             printf '\n**Version** %s | **Build date** %s | **Commit** %s\n' "$name" "$(date -u +%F)" "${GITHUB_SHA::7}"
             printf '\n**Automated emulator results for this exact build**\n```\n'
             grep -E '^(PASS|NOT RUN|KNOWN FAILURE|PROBLEM)|: one file|sync median|audio gaps' shots/probe.txt
+            cat shots/launch.txt
             printf '```\nUnit tests and lint passed. Nothing has been tested on a physical phone.\n'
           } > notes.md
           gh release create "v${name}" "$apk" "$admin" \

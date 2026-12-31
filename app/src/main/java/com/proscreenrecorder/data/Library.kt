@@ -111,6 +111,8 @@ class Library(private val context: Context) {
     fun moveToGallery(file: File) {
         val twin = galleryItems().firstOrNull { it.name == file.name && it.size == file.length() }
         if (twin == null || !resolver.openInputStream(twin.uri)!!.use { digest(it) }.contentEquals(file.inputStream().use { digest(it) })) {
+            // The copy needs its own space; without it the video simply stays in the app.
+            check(dir.usableSpace > file.length() + SPARE) { "Not enough free space for a second copy" }
             copyToGallery(file)
         }
         check(file.delete()) { "The video is in the Gallery, but the app copy could not be removed" }

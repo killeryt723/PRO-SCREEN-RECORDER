@@ -100,8 +100,11 @@ class AudioTimeline<T>(private val rate: Int, private val windowUs: Long = 1_000
 
 /** When a recording must end so that the file can still be written out completely. */
 object Limits {
-    /** Stays under the 4 GB that the MP4 writer on older Android cannot pass. */
+    /** Stays under the 4 GB that the MP4 writer before Android 11 cannot pass. */
     const val MAX_FILE = 3_800_000_000L
+
+    /** From Android 11 the writer uses 64-bit positions, so only free storage ends a recording. */
+    fun maxFile(sdk: Int): Long = if (sdk >= 30) Long.MAX_VALUE else MAX_FILE
     const val MIN_FREE = 500_000_000L
 
     fun stopReason(written: Long, free: Long, maxFile: Long = MAX_FILE): String? = when {
@@ -111,8 +114,8 @@ object Limits {
     }
 
     /** Rough minutes of fast-moving video that fit in one recording; still screens use less. */
-    fun minutes(free: Long, mbps: Int, audio: Boolean): Long {
-        val bytes = minOf(MAX_FILE, free - MIN_FREE).coerceAtLeast(0)
+    fun minutes(free: Long, mbps: Int, audio: Boolean, maxFile: Long = MAX_FILE): Long {
+        val bytes = minOf(maxFile, free - MIN_FREE).coerceAtLeast(0)
         val bitsPerSecond = mbps * 1_000_000L + if (audio) 160_000 else 0
         return bytes * 8 / bitsPerSecond / 60
     }

@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
@@ -66,11 +67,8 @@ class RecorderService : Service() {
         override fun run() {
             val r = recorder ?: return
             // Debug builds let the emulator test use a tiny limit.
-            val max = if (BuildConfig.DEBUG) {
-                getSharedPreferences("debug", MODE_PRIVATE).getLong("maxFile", Limits.MAX_FILE)
-            } else {
-                Limits.MAX_FILE
-            }
+            val real = Limits.maxFile(Build.VERSION.SDK_INT)
+            val max = if (BuildConfig.DEBUG) getSharedPreferences("debug", MODE_PRIVATE).getLong("maxFile", real) else real
             stopReason = Limits.stopReason(r.bytesWritten, Library(this@RecorderService).freeBytes(), max)
             if (stopReason != null) finish() else main.postDelayed(this, 2_000)
         }
@@ -115,7 +113,7 @@ class RecorderService : Service() {
         }
         try {
             var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            if (config.audio != AudioMode.NONE && android.os.Build.VERSION.SDK_INT >= 30) {
+            if (config.audio != AudioMode.NONE && Build.VERSION.SDK_INT >= 30) {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
             startForeground(ID, notification(), type)

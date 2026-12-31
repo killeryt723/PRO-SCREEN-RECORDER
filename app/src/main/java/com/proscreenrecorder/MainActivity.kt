@@ -53,7 +53,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import com.proscreenrecorder.record.BigFileCheck
 import com.proscreenrecorder.record.FloatingState
+import kotlin.concurrent.thread
 import com.proscreenrecorder.record.RecordConfig
 import com.proscreenrecorder.record.RecorderService
 import com.proscreenrecorder.ui.AppTheme
@@ -105,6 +107,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null && intent.hasExtra(EXTRA_OPEN)) requestedTab = intent.getIntExtra(EXTRA_OPEN, 0)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("tone", false)) playTestTone()
+        // The flag can only be set through adb, so no other app can start this.
+        val frames = getSharedPreferences("debug", MODE_PRIVATE).getInt("bigFile", 0)
+        if (BuildConfig.DEBUG && frames > 0 && savedInstanceState == null) {
+            thread { BigFileCheck.run(applicationContext, frames) }
+        }
         Profile.load(this)
         News.load(this, Profile.asked)
         Remote.load(this, BuildConfig.DEBUG && intent.getBooleanExtra("offline", false))

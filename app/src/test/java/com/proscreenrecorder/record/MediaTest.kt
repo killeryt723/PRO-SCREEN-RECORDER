@@ -86,6 +86,10 @@ class MediaTest {
         assertEquals("Stopped because storage is almost full.", Limits.stopReason(1_000, Limits.MIN_FREE - 1))
         assertEquals(62L, Limits.minutes(plenty, 8, true))
         assertEquals(0L, Limits.minutes(0, 8, true))
+        // Android 11 and later: only free storage limits the length.
+        assertNull(Limits.stopReason(Limits.MAX_FILE * 5, plenty, Limits.maxFile(34)))
+        assertEquals(Limits.MAX_FILE, Limits.maxFile(29))
+        assertEquals(1_625L, Limits.minutes(plenty, 8, true, Limits.maxFile(30))); // (100 GB - 0.5 GB) at 8.16 Mbps
     }
 
     @Test
