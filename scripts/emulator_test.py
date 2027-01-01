@@ -192,7 +192,7 @@ put_prefs("remote", f'<string name="json">{html.escape(REMOTE, quote=False)}</st
 shell(f"am force-stop {PKG}")
 shell(f"am start -W -n {PKG}/.MainActivity --ez offline true")
 time.sleep(8)
-tap("Is version mein naya kya hai")
+tap("What's new in this version")
 shot("9_whats_new")
 tap("OK")
 time.sleep(2)
