@@ -6,7 +6,11 @@ head, admin = source.split("# The admin app:", 1)
 keep = [n for n in ast.parse(head).body
         if isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign))]
 names = {"report": [], "problems": [], "known": []}
-exec(compile(ast.Module(keep, []), "helpers", "exec"), names)
+for node in keep:
+    try:
+        exec(compile(ast.Module([node], []), "helpers", "exec"), names)
+    except NameError as e:
+        print("skipped", e)
 names.update(report=[], problems=[], known=[])
 exec("import os; os.makedirs('shots', exist_ok=True)", names)
 names["shell"]("settings put global hide_error_dialogs 1")
