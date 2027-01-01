@@ -826,62 +826,120 @@ shell("wm size 1080x2418")
 put_prefs("settings", '<string name="orientation">SQUARE</string><int name="shortSide" value="1080" />')
 session("sharp-rotation", [(None, 8), (LANDSCAPE, 8), (PORTRAIT, 8)], PORTRAIT, "SQUARE", 2418)
 shell("wm size reset")
-# The admin app installs and opens; it needs the owner's token for anything more.
+# The admin app: the public app as a canvas, a movable bar, and text editing. No token is used.
 adb("install", "-r", "admin/build/outputs/apk/debug/admin-debug.apk")
 shell("am start -W -n com.proscreenrecorder.admin/.AdminActivity")
-time.sleep(5)
-report.append("PASS: admin app opens\n" if "com.proscreenrecorder.admin" in shell("dumpsys activity activities | grep -i ResumedActivity") else "PROBLEM: admin app did not open\n")
-# The dashboard, the tappable preview and the theme editor. Nothing here needs the token.
-time.sleep(6)
-shot("A_dashboard")
-tap("Screen Recorder customize")
+time.sleep(10)
+shot("A_studio")
+
+
+def bounds(label):
+    for node in re.findall(r"<node [^>]*>", screen_text()):
+        if re.search(r' (?:text|content-desc)="%s"' % re.escape(label), node):
+            return tuple(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups()))
+    return None
+
+
+def expect(condition, good, bad):
+    if condition:
+        report.append(f"PASS: {good}\n")
+    else:
+        shot("admin_problem_" + str(len(problems)))
+        problems.append(bad)
+
+
+def menu(item):
+    """Opens the floating bar if needed, scrolls inside it to [item] and taps it."""
+    if not bounds("☰  Studio"):
+        tap("✎")
+        time.sleep(1)
+    for _ in range(5):
+        found = bounds(item)
+        if found:
+            break
+        head = bounds("☰  Studio")
+        x, y = (head[0] + head[2]) // 2, head[3]
+        shell(f"input swipe {x} {y + 500} {x} {y + 120} 400")
+        time.sleep(1)
+    tap(re.escape(item))
+    time.sleep(2)
+
+
+# The bar can be left anywhere.
+before = bounds("✎")
+shell(f"input swipe {(before[0] + before[2]) // 2} {(before[1] + before[3]) // 2} 200 900 800")
 time.sleep(2)
-shot("A_customize")
-tap("SCREEN RECORD")
+after = bounds("✎")
+expect(after and abs(after[0] - before[0]) > 200, "the floating button moves", f"the floating button did not move: {before} {after}")
+shot("A_moved")
+tap("✎")
 time.sleep(1)
-shot("A_edit_card")
+shot("A_bar")
+tap("✕")
+time.sleep(1)
+# Change a text by tapping it, then Undo, Redo and Save.
+tap("MY DEVICE")
+time.sleep(2)
+shot("A_text_dialog")
+tap("MY DEVICE")  # the field in the dialog
+shell("input text XY")
+time.sleep(1)
+tap("Lagao")
+time.sleep(2)
+expect("XY" in screen_text(), "a text is changed by tapping it", "the changed text did not show")
+shot("A_text_changed")
+menu("↶ Undo")
+expect("XY" not in screen_text().replace("✕", ""), "Undo takes the change back", "Undo did not take the change back")
+menu("↷ Redo")
+expect("XY" in screen_text(), "Redo brings it back", "Redo did not bring the change back")
+menu("Save")
+shot("A_saved")
+menu("Publish")
+expect("Publish karein?" in screen_text(), "the publish summary lists the change (nothing sent)", "no publish summary")
+shot("A_publish")
 tap("Cancel")
-time.sleep(2)  # a back press sent while the dialog is closing gets lost
-tap("‹ Back")
 time.sleep(2)
-tap("Theme Studio")
-time.sleep(2)
+# Try mode uses the app like a user; every page is the real one.
+menu("Chalao")
+tap("✕")
+for name in ["Videos", "Record", "Tools", "Settings", "Home"]:
+    tap(name)
+    time.sleep(3)
+    shot(f"A_app_{name.lower()}")
+menu("Edit")
+menu("🎨 Themes")
 tap(r"\+ Neon Pink")
 time.sleep(2)
 shot("A_theme_editor")
 tap(r"Test \(full preview\)")
-time.sleep(2)
+time.sleep(3)
 shot("A_theme_test")
 tap("Band karo")
+time.sleep(1)
 tap("Save theme")
 time.sleep(2)
 shot("A_theme_saved")
-tap("↶ Undo")
+for item, mark, name in [("🔤 All texts", "Text dhoondho", "texts"), ("🖼 App naam aur logo", "Photo chuno", "brand"),
+                         ("⌨ AI / Coding", "Free AI key", "ai"), ("🔑 GitHub token", "Save token", "token")]:
+    menu(item)
+    expect(mark in screen_text(), f"admin page {name} opens", f"admin page {name} did not open")
+    shot(f"A_{name}")
+    if name == "ai":
+        tap("Khud likho")
+        time.sleep(2)
+        expect("Files dikhao" in screen_text(), "manual coding opens", "manual coding did not open")
+        shot("A_manual_code")
+    tap("‹ Back")
+    time.sleep(2)
+menu("⬇ Update popup dekho")
+expect("New update available" in screen_text(), "the update popup can be previewed", "no update popup preview")
+shot("A_update_popup")
+shell("input keyevent 4")
 time.sleep(2)
-shot("A_undone")
-tap("↷ Redo")
+menu("👋 Welcome screen dekho")
+shot("A_welcome")
+shell("input keyevent 4")
 time.sleep(2)
-tap("Save")
-time.sleep(1)
-shot("A_saved")
-report.append("PASS: admin Undo, Redo and Save buttons respond\n")
-tap("Publish to app")
-time.sleep(2)
-shot("A_publish_dialog")
-report.append("PASS: admin dashboard, preview, theme editor and publish summary open\n")
-tap("Cancel")
-time.sleep(2)
-tap("‹ Back")
-time.sleep(2)
-tap("App ka naam aur logo")
-time.sleep(2)
-shot("A_brand")
-tap("‹ Back")
-time.sleep(2)
-tap("AI Helper")
-time.sleep(2)
-shot("A_ai")
-report.append("PASS: admin name/logo page and AI helper page open (nothing sent)\n")
 rotate(P)
 if PKG in shell("logcat -d -b crash") or f"ANR in {PKG}" in shell("logcat -d"):
     problems.append("The app crashed or stopped responding")

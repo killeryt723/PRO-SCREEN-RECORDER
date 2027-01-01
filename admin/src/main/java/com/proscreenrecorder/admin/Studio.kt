@@ -168,6 +168,7 @@ fun AdminActivity.Root() {
     val shown = preset.lookFor(mode, isSystemInDarkTheme())
 
     BackHandler(page != Page.STUDIO) { page = Page.STUDIO }
+    BackHandler(welcome && page == Page.STUDIO) { welcome = false }
     Box(Modifier.fillMaxSize()) {
         if (page == Page.STUDIO) {
             CompositionLocalProvider(LocalTextEdit provides if (editing) { text: String -> key = text } else null) {

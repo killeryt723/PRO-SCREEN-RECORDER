@@ -61,6 +61,19 @@ jobs:
           echo "APP_VERSION=0.4.0-test.$((n + 1))" >> "$GITHUB_ENV"
           last=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
           [ -z "$last" ] || gh release download "$last" --repo "$GITHUB_REPOSITORY" -p 'ProScreenRecorder-*.apk' -O previous.apk
+      # What the admin app saves as name and logo must reach the built app.
+      - name: Check that a new name and logo reach the APK
+        run: |
+          [ -e branding ] && exit 0
+          mkdir -p branding/res/drawable-nodpi
+          printf 'CI Brand Name' > branding/name.txt
+          python3 -c "import base64,sys;sys.stdout.buffer.write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpVHQAAAABJRU5ErkJggg=='))" > branding/res/drawable-nodpi/brand_logo.png
+          gradle :app:assembleDebug
+          aapt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt
+          "$aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > badging.txt
+          grep -q "application-label:'CI Brand Name'" badging.txt
+          grep -q "brand_logo" badging.txt
+          rm -rf branding badging.txt
       - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
       - name: Enable KVM
         run: |
@@ -71,7 +84,6 @@ jobs:
           mkdir -p shots
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - name: Emulator screenshots and recording test
-        if: false # temporary quick check
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -83,7 +95,6 @@ jobs:
           script: python3 scripts/emulator_test.py
       # Opening screens from the background is stricter from Android 15, so check it on 16.
       - name: Floating button on Android 16
-        if: false # temporary quick check
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
