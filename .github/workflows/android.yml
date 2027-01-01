@@ -112,6 +112,11 @@ jobs:
           path: shots
           retention-days: 5
           if-no-files-found: ignore
+      - name: Temporary - screenshots of the probe
+        run: |
+          cd shots && git init -q && git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add . && git commit -qm probe
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:ci-shots-probe
       - name: Save screenshots to the ci-shots branch
         if: always() && github.ref == 'refs/heads/main'
         run: |

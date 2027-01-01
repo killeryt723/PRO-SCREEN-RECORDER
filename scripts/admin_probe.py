@@ -24,6 +24,8 @@ print(adb("shell", "am start -W -n com.proscreenrecorder.admin/.AdminActivity").
 time.sleep(15)
 open("shots/admin.png", "wb").write(adb("exec-out", "screencap -p"))
 adb("shell", "uiautomator dump /sdcard/ui.xml")
-print(adb("shell", "cat /sdcard/ui.xml").decode()[:6000])
+import re
+xml = adb("shell", "cat /sdcard/ui.xml").decode()
+print(re.findall(r'(?:text|content-desc)="([^"]+)"', xml))
 print(adb("logcat", "-d", "-b", "crash").decode()[-5000:])
 print(adb("shell", "dumpsys activity activities | grep -i ResumedActivity").decode())
