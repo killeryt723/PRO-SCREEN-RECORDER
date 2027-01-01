@@ -73,7 +73,7 @@ fun AdminActivity.ThemeStudio() {
             val index = draft.themes.indexOfFirst { it.id == saved.id }.takeIf { it >= 0 } ?: others.size
             edit(draft.copy(themes = others.toMutableList().apply { add(index, saved) }))
             editing = null
-            status = "Theme save ho gaya. App mein bhejne ke liye neeche \"Publish to app\" dabao."
+            status = "Theme save ho gaya. App mein bhejne ke liye ✎ menu mein \"Publish\" dabao."
         }
         return
     }

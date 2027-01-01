@@ -1,5 +1,7 @@
 package com.proscreenrecorder.admin
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
@@ -191,9 +193,16 @@ fun AdminActivity.Root() {
                 Updater.pretend("9.9.$popups")
             },
         )
+        // A note goes away by itself, so that it never stays over a button.
+        LaunchedEffect(status, busy) {
+            if (!busy && status.isNotEmpty()) {
+                delay(5_000)
+                status = ""
+            }
+        }
         if (status.isNotEmpty()) {
             Surface(
-                Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp).clickable { status = "" },
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp, 12.dp, 12.dp, 96.dp).clickable { status = "" },
                 shape = RoundedCornerShape(12.dp), color = look.surface, shadowElevation = 6.dp,
             ) { Text(status, Modifier.padding(12.dp), fontSize = 13.sp, color = look.text) }
         }

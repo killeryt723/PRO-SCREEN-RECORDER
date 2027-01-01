@@ -98,7 +98,7 @@ fun AdminActivity.BrandPage() {
                     if (newName.isNotEmpty()) edit(draft.copy(appTitle = newName))
                     name = ""
                     logo = null
-                    status = "Save ho gaya, naya version ban raha hai. App ke andar ke heading ke liye \"Publish to app\" bhi dabao."
+                    status = "Save ho gaya, naya version ban raha hai. App ke andar ke heading ke liye ✎ menu mein \"Publish\" bhi dabao."
                 }
             },
             enabled = !busy && (name.isNotBlank() || logo != null),

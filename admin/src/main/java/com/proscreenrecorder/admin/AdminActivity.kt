@@ -132,7 +132,7 @@ class AdminActivity : ComponentActivity() {
     fun save() {
         prefs().edit().putString("draft", draft.toJson()).apply()
         status = if (draft == live) "Save hai. Users ke paas bhi yahi settings hain."
-        else "Is phone mein save ho gaya. Users tak bhejne ke liye \"Publish to app\" dabao."
+        else "Is phone mein save ho gaya. Users tak bhejne ke liye ✎ menu mein \"Publish\" dabao."
     }
 
     fun loadAgain() = loadLive()

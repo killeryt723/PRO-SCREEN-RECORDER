@@ -78,7 +78,7 @@ fun AdminActivity.MessagePage() {
             onClick = {
                 edit(draft.copy(notice = Notice(System.currentTimeMillis(), "Message", message.trim())))
                 message = ""
-                status = "Message tayyar hai. \"Publish to app\" dabao."
+                status = "Message tayyar hai. ✎ menu mein \"Publish\" dabao."
             },
             enabled = message.isNotBlank(),
         ) { Text("Message tayyar karo") }
@@ -92,7 +92,7 @@ fun AdminActivity.MessagePage() {
         OutlinedTextField(text, { text = it.take(1500) }, Modifier.fillMaxWidth(), label = { Text("Text") }, maxLines = 8)
         Button(onClick = {
             edit(draft.copy(whatsNewVersion = version.trim(), whatsNew = text.trim()))
-            status = "Save ho gaya. \"Publish to app\" dabao."
+            status = "Save ho gaya. ✎ menu mein \"Publish\" dabao."
         }) { Text("Save") }
     }
 }
