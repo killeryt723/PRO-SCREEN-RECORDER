@@ -1,5 +1,6 @@
 package com.proscreenrecorder.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
@@ -183,7 +184,10 @@ fun HomeScreen(config: RecordConfig, onRecord: () -> Unit, onAudio: () -> Unit, 
                 // The owner's logo, when the admin app has published one.
                 val logo = remember { context.resources.getIdentifier("brand_logo", "drawable", context.packageName) }
                 if (logo != 0) {
-                    Image(painterResource(logo), null, Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)))
+                    // The picture has room around it for round launcher icons; here it is zoomed to the logo.
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(13.dp))) {
+                        Image(painterResource(logo), null, Modifier.fillMaxSize().scale(1.45f))
+                    }
                 } else {
                     IconTile(R.drawable.ic_record, p.primary, 44)
                 }
