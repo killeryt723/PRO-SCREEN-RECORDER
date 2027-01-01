@@ -393,7 +393,8 @@ private fun AdminActivity.FloatingBar(
         if (target == Page.RELEASES) loadReleases()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+    // Kept in from the sides: a drag that starts at the very edge is Android's "back" gesture.
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp)) {
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         var size by remember { mutableStateOf(IntSize.Zero) }
