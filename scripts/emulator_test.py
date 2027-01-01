@@ -77,6 +77,11 @@ def tap(pattern, tries=10):
         time.sleep(2)
     shot("failure")
     open("shots/logcat.txt", "w").write(shell("logcat -d"))
+    # What was already checked, and what is on screen instead, or a failed run says nothing.
+    print("".join(report) if "report" in globals() else "")
+    print("PROBLEMS SO FAR:", globals().get("problems"), globals().get("known"))
+    xml = shell("cat /sdcard/ui.xml")
+    print("ON SCREEN:", re.findall(r' (?:text|content-desc)="([^"]+)"', xml))
     sys.exit(f"Not found on screen: {pattern}")
 
 
