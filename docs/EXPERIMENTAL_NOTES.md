@@ -2,12 +2,14 @@
 
 **New in this build**
 <!--new-->
+• A new app logo and a new opening animation.
 • Choose your language in Settings (English, Hinglish, Hindi and many more).
 • Your phone's processor is now shown by its real name.
 • No recording time limit (Android 11 and later).
 • A cleaner update message.
 <!--/new-->
 <!--new-hi-->
+• Naya app logo aur nayi opening animation.
 • Settings mein apni bhasha chuno (English, Hinglish, Hindi aur bahut saari).
 • Phone ke processor ka sahi naam ab dikhta hai.
 • Recording ka koi time limit nahi (Android 11 aur upar).

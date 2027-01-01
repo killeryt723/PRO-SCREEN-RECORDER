@@ -91,10 +91,9 @@ jobs:
           profile: pixel_6
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
-          script: python3 scripts/admin_probe.py # temporary
+          script: python3 scripts/emulator_test.py
       # Opening screens from the background is stricter from Android 15, so check it on 16.
       - name: Floating button on Android 16
-        if: false # temporary quick check
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -112,11 +111,6 @@ jobs:
           path: shots
           retention-days: 5
           if-no-files-found: ignore
-      - name: Temporary - screenshots of the probe
-        run: |
-          cd shots && git init -q && git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
-          git add . && git commit -qm probe
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:ci-shots-probe
       - name: Save screenshots to the ci-shots branch
         if: always() && github.ref == 'refs/heads/main'
         run: |

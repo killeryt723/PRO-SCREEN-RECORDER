@@ -176,6 +176,10 @@ fun Splash(onDone: () -> Unit) {
                                     blendMode = BlendMode.SrcAtop,
                                 )
                             }
+                            // The picture's edges fade out, so no square shows over the glow behind it.
+                            val edges = arrayOf(0f to Color.Transparent, 0.14f to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent)
+                            drawRect(Brush.horizontalGradient(*edges), blendMode = BlendMode.DstIn)
+                            drawRect(Brush.verticalGradient(*edges), blendMode = BlendMode.DstIn)
                         },
                 )
                 Canvas(Modifier.fillMaxSize()) {

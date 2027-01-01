@@ -1,3 +1,4 @@
+• Naya app logo aur nayi opening animation.
 • Settings mein apni bhasha chuno (English, Hinglish, Hindi aur bahut saari).
 • Phone ke processor ka sahi naam ab dikhta hai.
 • Recording ka koi time limit nahi (Android 11 aur upar).

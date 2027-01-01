@@ -1,3 +1,4 @@
+• A new app logo and a new opening animation.
 • Choose your language in Settings (English, Hinglish, Hindi and many more).
 • Your phone's processor is now shown by its real name.
 • No recording time limit (Android 11 and later).
