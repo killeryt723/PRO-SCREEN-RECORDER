@@ -1,5 +1,22 @@
 # Progress report (target: stable release 1 January 2027)
 
+## 2 January 2027, languages, admin studio, new logo (v0.4.0-test.15)
+
+**Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
+
+- Owner's logo is the app icon; new opening animation around it (filmed on the emulator).
+- 24 languages in Settings; English, Hinglish and Hindi cover the whole app, the others the main texts.
+- Processor shown by its sales name (not checked on a Snapdragon device). No recording time limit on
+  Android 11+; no heat warning of the app's own.
+- PSR Admin is the app itself with a movable floating button: tap-to-edit, Undo, Redo, Save, Publish,
+  themes, name/logo, AI and manual coding.
+- Update popup and release notes no longer mention the admin app (its APK is still a public release asset).
+- Release run passed: 44 checks on Android 14 and 16 emulators, no known failure in that run. The pull
+  request run had a 0.1 s audio gap (C); the sync problem is intermittent and still open.
+- Found and fixed by testing: floating button at the screen edge (back gesture), a saved note covering
+  the admin Back button, a square edge around the logo in the animation.
+- Not tested: a physical phone; publishing and name/logo change with the owner's token; AI with a real key.
+
 ## 31 December 2026, long recordings (v0.4.0-test.14)
 
 **Stable release readiness: not ready.** Physical-phone verification of this build: **pending**.
