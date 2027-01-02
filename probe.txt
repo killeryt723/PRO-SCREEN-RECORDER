@@ -1,0 +1,131 @@
+PASS: installs over the last published test APK
+PASS: Hinglish and Hindi are chosen in Settings and stay after a restart
+PASS: a text changed by the owner shows in the app
+portrait720: first video frame at [0.0] ['audio read: longest wait 88 ms, buffer 64 ms', 'audio lag at end 1 ms, ends 17 ms before stop']
+portrait720: one file 720x1640 video/audio=[26.751089, 26.645437] expected=27.5
+portrait720: audio timestamp holes=[] lost-and-padded ms=[]
+portrait720: audio gaps=[] black=[]
+portrait720: t=4s portrait picture=720x1640
+portrait720: t=13s landscape picture=720x316
+portrait720: t=21s portrait picture=720x1640
+portrait720: flash-beep offsets ms=[-111, -113, -93, -99, -9, -110, -116, -94, -40, -121, -112, -93, -77, -107]
+portrait720: sync median=-103 drift=5 strays=0/14
+portrait1080: first video frame at [0.0] ['audio read: longest wait 99 ms, buffer 64 ms', 'audio lag at end 1 ms, ends 18 ms before stop']
+portrait1080: one file 888x2022 video/audio=[26.833933, 26.752208] expected=27.3
+portrait1080: audio timestamp holes=[] lost-and-padded ms=[]
+portrait1080: audio gaps=[] black=[]
+portrait1080: t=4s portrait picture=888x2022
+portrait1080: t=12s landscape picture=888x390
+portrait1080: t=21s portrait picture=888x2022
+portrait1080: flash-beep offsets ms=[-72, -82, -84, -82, -17, -105, -107, -79, -43, -103, -126, -111, -86, 1903]
+portrait1080: sync median=-83 drift=-16 strays=1/14
+E: first video frame at [0.0] ['audio read: longest wait 44 ms, buffer 64 ms', 'audio lag at end 3 ms, ends 5 ms before stop']
+E: one file 2044x920 video/audio=[42.260089, 42.176104] expected=42.7
+E: audio timestamp holes=[] lost-and-padded ms=[]
+E: audio gaps=[] black=[]
+E: t=20s portrait picture=412x920
+E: flash-beep offsets ms=[-93, -94, -82, -78, -97, -96, -96, -82, -78, -100, -106, -103, -119, -123, -116, -110, -101, -122, -129, -101, -99]
+E: sync median=-100 drift=-16 strays=0/21
+A: first video frame at [0.0] ['audio read: longest wait 84 ms, buffer 64 ms', 'audio lag at end 0 ms, ends 17 ms before stop']
+A: one file 2044x920 video/audio=[26.645044, 26.560208] expected=27.0
+A: audio timestamp holes=[] lost-and-padded ms=[]
+A: audio gaps=[] black=[]
+A: t=4s portrait picture=412x920
+A: t=12s landscape picture=2044x920
+A: t=21s portrait picture=412x920
+A: flash-beep offsets ms=[-72, -127, -107, -104, -110, -156, -149, -131, 17, -177, -179, -157, -155]
+A: sync median=-131 drift=-62 strays=0/13
+B: first video frame at [0.0] ['audio read: longest wait 102 ms, buffer 64 ms', 'audio lag at end 3 ms, ends 1 ms before stop']
+B: one file 2044x920 video/audio=[26.696156, 26.560208] expected=27.1
+B: audio timestamp holes=[] lost-and-padded ms=[]
+B: audio gaps=[] black=[]
+B: t=4s landscape picture=2044x920
+B: t=12s portrait picture=412x920
+B: t=21s landscape picture=2044x920
+B: flash-beep offsets ms=[-112, -102, -100, -82, -56, -128, -122, -104, -17, -78, -73, -62, -93]
+B: sync median=-93 drift=25 strays=0/13
+C: first video frame at [0.0] ['audio read: longest wait 164 ms, buffer 64 ms', 'audio lag at end 4 ms, ends 11 ms before stop']
+C: one file 2044x920 video/audio=[47.102478, 47.0235] expected=47.5
+C: audio timestamp holes=[] lost-and-padded ms=[]
+C: audio gaps=[] black=[]
+C: t=3s portrait picture=412x920
+C: t=10s landscape picture=2044x920
+C: t=16s portrait picture=412x920
+C: t=25s landscape picture=2044x920
+C: t=31s portrait picture=412x920
+C: t=37s landscape picture=2044x920
+C: t=42s portrait picture=412x920
+C: flash-beep offsets ms=[-98, -93, -80, -72, -108, -116, -95, -109, -94, -109, -444, -89, -98, -102, -132, -138, 47, -133, -147, 165, -141, -108, -125]
+C: sync median=-108 drift=-30 strays=2/23
+D: first video frame at [0.6511] ['no video yet, attaching the surface again', 'audio read: longest wait 145 ms, buffer 64 ms', 'audio lag at end 2 ms, ends 7 ms before stop']
+D: one file 2044x920 video/audio=[138.748611, 139.413479] expected=139.9
+D: audio timestamp holes=[] lost-and-padded ms=[]
+D: audio gaps=[] black=[]
+D: t=8s portrait picture=412x920
+D: t=23s landscape picture=2044x920
+D: t=38s portrait picture=412x920
+D: t=54s landscape picture=2044x920
+D: t=69s portrait picture=412x920
+D: t=84s landscape picture=2044x920
+D: t=99s portrait picture=412x920
+D: t=115s landscape picture=2044x920
+D: t=130s portrait picture=412x920
+D: flash-beep offsets ms=[-93, -118, -98, -101, -102, -112, -117, -94, -90, -104, -108, -82, -82, -111, -89, 14, -87, -94, -109, -85, -90, -109, -97, -110, -85, -93, -105, -111, -78, -96, -24, 279, -103, -93, -81, -110, -111, -87, -84, 176, -75, -81, -76, -89, -93, -96, -69, -107, -105, -108, -87, -98, -86, -104, 84, -107, -122, -125, -120, -106, -122, -122, -38, -96, -100, -112, -106, -92, -94, -114, -109]
+D: sync median=-96 drift=-9 strays=2/71
+auto-portrait: 15.9s
+PASS: auto-portrait: video 920x2044 is filled by the picture
+auto-landscape: 13.6s
+PASS: auto-landscape: video 2044x920 is filled by the picture
+auto-late-landscape: 13.9s
+PASS: auto-late-landscape: video 2044x920 is filled by the picture
+PASS: no audio: NONE recording saved and decodes (sound content not checked)
+PASS: microphone only: MIC recording saved and decodes (sound content not checked)
+PASS: system plus microphone: BOTH recording saved and decodes (sound content not checked)
+PASS: size limit: stopped by itself at a test size limit and saved a playable file
+PASS: library source: BOTH recording saved and decodes (sound content not checked)
+PASS: library: new recording is in the Gallery only
+PASS: library: Save in App moves the file, identical, out of the Gallery
+PASS: library: Unsave moves it back to the Gallery, identical
+PASS: library: rename changes the Gallery file name
+PASS: library: cancelled delete keeps the file
+PASS: library: confirmed delete removes the file
+PASS: floating button still there after 100 s in the background
+PASS: the floating button records whatever was on screen, without opening the app
+brush panel drag: [(34, 290), (0, 0), (652, 585)] -> [(34, 540), (0, 0), (652, 585)]
+PASS: the brush panel can be dragged from a button and stays there
+colour box drag: [(21, 1225), (34, 290), (0, 0), (652, 585)] -> [(21, 911), (34, 290), (0, 0), (652, 585)]
+PASS: the colour box can be dragged
+PASS: brush screenshot was saved
+PASS: Tools opens a panel over the screen without opening the app
+PASS: a setting can be changed in the tools panel
+PASS: Home in the button menu opens the app
+overlays after drag: []
+PASS: dragging the button onto the cross closes it
+sharp: 1436,1436; widest picture=(640, 1412)
+PASS: sharp gaming mode recorded a 1436x1436 square
+sharp-rotation: first video frame at [0.0] ['audio read: longest wait 133 ms, buffer 64 ms', 'audio lag at end 3 ms, ends 14 ms before stop']
+sharp-rotation: one file 1426x1426 video/audio=[26.678744, 26.581333] expected=27.1
+sharp-rotation: audio timestamp holes=[] lost-and-padded ms=[]
+sharp-rotation: audio gaps=[] black=[]
+sharp-rotation: t=4s portrait picture=636x1426
+sharp-rotation: t=12s landscape picture=1426x636
+sharp-rotation: t=21s portrait picture=636x1426
+sharp-rotation: flash-beep offsets ms=[-85, -88, -82, -85, -110, -129, -146, -113, -90, -103, -115, -78, -96]
+sharp-rotation: sync median=-96 drift=-15 strays=0/13
+PASS: the floating button moves
+PASS: a text is changed by tapping it
+PASS: Undo takes the change back
+PASS: Redo brings it back
+PASS: the publish summary lists the change (nothing sent)
+PASS: admin page texts opens
+PASS: admin page brand opens
+PASS: admin page ai opens
+PASS: manual coding opens
+PASS: admin page token opens
+PASS: the update popup can be previewed
+
+01-02 07:01:50.558   523   552 D WearableSensingManagerPerUserService: Trying to cancel the remote request. Reason: Service destroyed.
+01-02 07:02:05.077   523  2269 D TextToSpeechManagerPerUserService: Unbinding TTS engine: com.google.android.tts. Reason: client disconnection request
+01-02 07:02:07.643   523   551 D AmbientContextManagerPerUserService: Trying to cancel the remote request. Reason: Service destroyed.
+01-02 07:02:29.906   523   551 D AmbientContextManagerPerUserService: Trying to cancel the remote request. Reason: Service destroyed.
+01-02 07:02:43.388   523   551 D AmbientContextManagerPerUserService: Trying to cancel the remote request. Reason: Service destroyed.

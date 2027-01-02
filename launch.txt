@@ -1,0 +1,6 @@
+PASS: Android 16: Home opens the app
+PASS: Android 16: Settings opens the app
+PASS: Android 16: Record asks to start
+PASS: Android 16: Screenshot without recording saves a picture
+PASS: Android 16: The app opens again after an in-app update
+PASS: Android 16: recording file over 4 GB: 5400047197 bytes, 5400 frames, 89 minutes
