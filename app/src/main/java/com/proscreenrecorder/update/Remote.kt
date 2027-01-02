@@ -22,6 +22,11 @@ object Remote {
     var config by mutableStateOf(AppConfig())
         private set
 
+    /** The admin app shows the settings being edited. */
+    fun show(value: AppConfig) {
+        config = value
+    }
+
     private var fetched = 0L
     private var offline = false
 

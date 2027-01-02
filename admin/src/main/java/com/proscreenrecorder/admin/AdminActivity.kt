@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.proscreenrecorder.shared.AppConfig
 import com.proscreenrecorder.shared.CONFIG_PATH
 import com.proscreenrecorder.shared.Notice
+import com.proscreenrecorder.update.Remote
+import com.proscreenrecorder.ui.Profile
 import com.proscreenrecorder.ui.Preset
 import com.proscreenrecorder.ui.SoftWhite
 import com.proscreenrecorder.ui.ThemeMode
@@ -63,14 +65,17 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 enum class Page(val title: String) {
-    HOME("PSR Admin"), CUSTOMIZE("Screen Recorder customize"), THEMES("Theme Studio"), LINKS("Links"),
+    STUDIO("Studio"), THEMES("Theme Studio"), LINKS("Links"), TEXTS("All texts"),
     MESSAGE("Message"), RELEASES("App update / versions"), ACCOUNT("GitHub token"),
-    BRAND("App ka naam aur logo"), AI("AI Helper"),
+    BRAND("App ka naam aur logo"), CODE("AI / Coding"),
 }
 
 class AdminActivity : ComponentActivity() {
     private var unlocked by mutableStateOf(false)
-    var page by mutableStateOf(Page.HOME)
+    var page by mutableStateOf(Page.STUDIO)
+
+    /** Something went wrong: shown in a dialog so that it cannot be missed. */
+    var problem by mutableStateOf("")
 
     /** What users have now, as far as this phone knows. */
     var live by mutableStateOf(AppConfig())
@@ -80,9 +85,13 @@ class AdminActivity : ComponentActivity() {
     var draft by mutableStateOf(AppConfig())
         private set
     var releases by mutableStateOf(listOf<Release>())
-    private var builds by mutableStateOf(listOf<String>())
+    var builds by mutableStateOf(listOf<String>())
     var status by mutableStateOf("")
     var busy by mutableStateOf(false)
+
+    /** A code change that is being tested, and how the test ended. */
+    var testBranchName by mutableStateOf("")
+    var testState by mutableStateOf("")
 
     private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) unlocked = true else finish()
@@ -96,6 +105,7 @@ class AdminActivity : ComponentActivity() {
 
     private fun keep(value: AppConfig) {
         draft = value
+        Remote.show(value)
         prefs().edit().putString("draft", value.toJson()).apply()
     }
 
@@ -107,23 +117,28 @@ class AdminActivity : ComponentActivity() {
         keep(change)
     }
 
-    private fun undo() {
+    fun undo() {
         val before = past.removeLastOrNull() ?: return
         future.add(draft)
         keep(before)
     }
 
-    private fun redo() {
+    fun redo() {
         val after = future.removeLastOrNull() ?: return
         past.add(draft)
         keep(after)
     }
 
-    private fun save() {
+    fun save() {
         prefs().edit().putString("draft", draft.toJson()).apply()
         status = if (draft == live) "Save hai. Users ke paas bhi yahi settings hain."
-        else "Is phone mein save ho gaya. Users tak bhejne ke liye \"Publish to app\" dabao."
+        else "Is phone mein save ho gaya. Users tak bhejne ke liye ✎ menu mein \"Publish\" dabao."
     }
+
+    fun loadAgain() = loadLive()
+
+    val canUndo get() = past.isNotEmpty()
+    val canRedo get() = future.isNotEmpty()
 
     private fun takeLive(value: AppConfig) {
         // Untouched drafts follow what is live; edited ones are kept.
@@ -151,6 +166,9 @@ class AdminActivity : ComponentActivity() {
         enableEdgeToEdge()
         live = prefs().getString("live", null)?.let(AppConfig::parse) ?: AppConfig()
         draft = prefs().getString("draft", null)?.let(AppConfig::parse) ?: live
+        Remote.show(draft)
+        Profile.load(this)
+        testBranchName = getSharedPreferences("ai", Context.MODE_PRIVATE).getString("branch", "")!!
         loadLive()
         val keyguard = getSystemService(KeyguardManager::class.java)
         @Suppress("DEPRECATION")
@@ -158,7 +176,7 @@ class AdminActivity : ComponentActivity() {
         if (ask == null) unlocked = true else unlock.launch(ask)
         setContent {
             AdminTheme {
-                if (unlocked) Screen() else Text("Locked", Modifier.safeDrawingPadding().padding(24.dp))
+                if (unlocked) Root() else Text("Locked", Modifier.safeDrawingPadding().padding(24.dp))
             }
         }
     }
@@ -178,7 +196,10 @@ class AdminActivity : ComponentActivity() {
             val result = runCatching { action(GitHub(token)) }
             runOnUiThread {
                 busy = false
-                result.fold({ status = ""; after(it) }, { status = it.message ?: "Nahi ho paya" })
+                result.fold({ status = ""; after(it) }, {
+                    status = ""
+                    problem = it.message ?: "Nahi ho paya"
+                })
             }
         }
     }
@@ -195,7 +216,7 @@ class AdminActivity : ComponentActivity() {
         }
     }
 
-    private fun publish(text: String, popup: Boolean, force: Boolean, conflict: () -> Unit) {
+    fun publish(text: String, popup: Boolean, force: Boolean, conflict: () -> Unit) {
         val notice = if (popup && text.isNotBlank()) Notice(System.currentTimeMillis(), "Naya update", text) else draft.notice
         val next = draft.copy(notice = notice)
         val seen = live
@@ -217,143 +238,6 @@ class AdminActivity : ComponentActivity() {
         }
     }
 
-    @Composable
-    private fun Screen() {
-        var publishing by remember { mutableStateOf(false) }
-        var conflict by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-        val look = LocalLook.current
-        BackHandler(page != Page.HOME) { page = Page.HOME }
-        Column(Modifier.fillMaxSize().themedBackground(look).safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (page != Page.HOME) TextButton(onClick = { page = Page.HOME }) { Text("‹ Back") }
-                Text(page.title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (status.isNotEmpty()) Text(status, fontWeight = FontWeight.SemiBold, color = look.primary)
-                when (page) {
-                    Page.HOME -> Dashboard()
-                    Page.CUSTOMIZE -> Customize()
-                    Page.THEMES -> ThemeStudio()
-                    Page.LINKS -> LinksPage()
-                    Page.MESSAGE -> MessagePage()
-                    Page.RELEASES -> ReleasesPage(builds)
-                    Page.ACCOUNT -> AccountPage()
-                    Page.BRAND -> BrandPage()
-                    Page.AI -> AiPage()
-                }
-            }
-            val editor = page == Page.CUSTOMIZE || page == Page.THEMES || page == Page.LINKS || page == Page.MESSAGE
-            if (editor || draft != live) {
-                SoftPanel(Modifier.padding(12.dp)) {
-                    if (draft != live) Text("Badlav abhi sirf is phone mein hain.", fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { undo() }, enabled = past.isNotEmpty()) { Text("↶ Undo") }
-                        TextButton(onClick = { redo() }, enabled = future.isNotEmpty()) { Text("↷ Redo") }
-                        TextButton(onClick = { save() }) { Text("Save") }
-                    }
-                    if (draft != live) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { publishing = true }, enabled = !busy) { Text("Publish to app") }
-                        TextButton(onClick = { discard() }) { Text("Hatao") }
-                    }
-                }
-            }
-        }
-        if (publishing) {
-            val found = remember { AppConfig.changes(live, draft) }
-            var text by remember { mutableStateOf(found.joinToString("\n") { "• $it" }) }
-            var popup by remember { mutableStateOf(draft.notice == live.notice) }
-            AlertDialog(
-                onDismissRequest = { publishing = false },
-                title = { Text("Publish karein?") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ye badlav mile hain. Text badal sakte ho:", fontSize = 13.sp)
-                        OutlinedTextField(text, { text = it.take(1500) }, Modifier.fillMaxWidth(), maxLines = 8)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Users ko ye popup dikhao", Modifier.weight(1f), fontSize = 13.sp)
-                            Switch(popup, { popup = it })
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        publishing = false
-                        publish(text, popup, false) { conflict = text to popup }
-                    }) { Text("Publish") }
-                },
-                dismissButton = { TextButton(onClick = { publishing = false }) { Text("Cancel") } },
-            )
-        }
-        conflict?.let { (text, popup) ->
-            AlertDialog(
-                onDismissRequest = { conflict = null },
-                text = { Text("GitHub par settings pehle se badli hui hain. Apne badlav se unhe replace karein?") },
-                confirmButton = { Button(onClick = { conflict = null; publish(text, popup, true) {} }) { Text("Replace") } },
-                dismissButton = {
-                    TextButton(onClick = { conflict = null; discard(); loadLive(); status = "GitHub wali settings le li gayi" }) {
-                        Text("GitHub wali rakho")
-                    }
-                },
-            )
-        }
-    }
-
-    @Composable
-    private fun Dashboard() {
-        Tile("Screen Recorder customize", "App jaisa preview; kisi bhi cheez par tap karke badlo") { page = Page.CUSTOMIZE }
-        Tile("Theme Studio", "Bina coding naye theme: colours, animation, light (${draft.themes.size} theme)") { page = Page.THEMES }
-        Tile("Links", "Instagram, YouTube jaise links app mein jodo (${draft.links.size})") { page = Page.LINKS }
-        Tile("Message", "Users ko message aur \"Naya kya hai\" text") { page = Page.MESSAGE }
-        Tile("App ka naam aur logo", "Naya naam ya logo; naye version ke saath lagta hai") { page = Page.BRAND }
-        Tile("AI Helper", "Hindi mein batao; AI code badlega, tests ke baad aap release karoge") { page = Page.AI }
-        Tile("App update / versions", "Naya version banao, rollout, wapas lo") {
-            page = Page.RELEASES
-            loadReleases()
-        }
-        Tile("GitHub token", if (TokenStore.load(this) == null) "Publish karne ke liye zaroori" else "Saved, is phone mein encrypted") {
-            page = Page.ACCOUNT
-        }
-        val history = TokenStore.log(this)
-        if (history.isNotEmpty()) SoftPanel {
-            Text("Is phone se kiye gaye kaam", fontWeight = FontWeight.Bold)
-            history.take(8).forEach { Text(it, fontSize = 11.sp) }
-        }
-    }
-
-    @Composable
-    private fun Tile(title: String, subtitle: String, open: () -> Unit) {
-        SoftPanel(Modifier.clickable(onClick = open)) {
-            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-            Text(subtitle, fontSize = 12.sp, color = LocalLook.current.muted)
-        }
-    }
-
-    @Composable
-    private fun AccountPage() {
-        var saved by remember { mutableStateOf(TokenStore.load(this) != null) }
-        if (saved) {
-            Text("Token saved hai.")
-            Button(onClick = { TokenStore.forget(this); saved = false; releases = emptyList() }) { Text("Sign out") }
-            return
-        }
-        var typed by remember { mutableStateOf("") }
-        Text(
-            "Sirf is project ke liye bana fine-grained GitHub token daalo, jisme Contents aur Actions " +
-                "\"Read and write\" ho. Token is phone mein encrypted rehta hai. Screenshot ya recording mein " +
-                "token kabhi mat dikhana.",
-            fontSize = 13.sp,
-        )
-        OutlinedTextField(
-            typed, { typed = it.trim() }, Modifier.fillMaxWidth(), label = { Text("GitHub token") },
-            visualTransformation = PasswordVisualTransformation(), singleLine = true,
-        )
-        Button(onClick = { TokenStore.save(this, typed); saved = true; status = "Token save ho gaya" }, enabled = typed.length > 20) {
-            Text("Save token")
-        }
-    }
 }
 
 /** The admin's own look: the app's soft black and white. */

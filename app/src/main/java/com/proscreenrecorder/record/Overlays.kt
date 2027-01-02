@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
@@ -111,7 +112,7 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
         val grab = FloatingState.screenshot
         if (grab == null) {
             if (RecorderState.waiting || RecorderState.saving) {
-                Toast.makeText(context, "Try again in a moment", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Try again in a moment"), Toast.LENGTH_SHORT).show()
                 return
             }
             // No recording to take a picture from: Android asks for one-time permission first.
@@ -139,7 +140,7 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
     fun deliver(bitmap: Bitmap?) {
         val saved = bitmap?.let { runCatching { save(it) }.getOrNull() }
         if (saved != null) show(saved)
-        else Toast.makeText(context, "Screenshot failed", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(context, tr("Screenshot failed"), Toast.LENGTH_SHORT).show()
     }
 
     private fun save(bitmap: Bitmap): Uri {
@@ -159,7 +160,7 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
         fun start(intent: Intent) {
             runCatching {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }.onFailure { Toast.makeText(context, "No app can open this", Toast.LENGTH_SHORT).show() }
+            }.onFailure { Toast.makeText(context, tr("No app can open this"), Toast.LENGTH_SHORT).show() }
         }
         fun view() = start(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/png"))
         val box = LinearLayout(context).apply {
@@ -169,7 +170,7 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
             elevation = dp(8).toFloat()
         }
         val title = TextView(context).apply {
-            text = "Screenshot saved\nTap to view"
+            text = tr("Screenshot saved\nTap to view")
             setTextColor(Color.BLACK)
             textSize = 14f
             setOnClickListener { view() }
@@ -180,7 +181,7 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
                 setImageResource(icon)
                 setColorFilter(Color.DKGRAY)
                 setPadding(dp(10), dp(10), dp(10), dp(10))
-                contentDescription = label
+                contentDescription = tr(label)
                 setOnClickListener { run() }
             },
             LinearLayout.LayoutParams(0, dp(44), 1f),
@@ -188,7 +189,7 @@ internal class Screenshots(private val context: Context, private val wm: WindowM
         action(R.drawable.ic_share, "Share") {
             val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            start(Intent.createChooser(send, "Share screenshot"))
+            start(Intent.createChooser(send, tr("Share screenshot")))
         }
         action(R.drawable.ic_edit, "Edit") {
             start(Intent(Intent.ACTION_EDIT).setDataAndType(uri, "image/png").addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION))

@@ -105,7 +105,7 @@ object Limits {
 
     /** From Android 11 the writer uses 64-bit positions, so only free storage ends a recording. */
     fun maxFile(sdk: Int): Long = if (sdk >= 30) Long.MAX_VALUE else MAX_FILE
-    const val MIN_FREE = 500_000_000L
+    const val MIN_FREE = 200_000_000L
 
     fun stopReason(written: Long, free: Long, maxFile: Long = MAX_FILE): String? = when {
         written >= maxFile -> "Stopped at the file size limit."

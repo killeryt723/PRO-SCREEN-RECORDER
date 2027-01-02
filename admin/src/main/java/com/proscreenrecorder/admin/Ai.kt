@@ -1,5 +1,10 @@
 package com.proscreenrecorder.admin
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.speech.RecognizerIntent
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -59,7 +64,7 @@ private fun propose(github: GitHub, gemini: Gemini, model: String, request: Stri
     return Proposal(request, plan, AiEdits.apply(plan, current))
 }
 
-private fun AdminActivity.aiPrefs() = getSharedPreferences("ai", Context.MODE_PRIVATE)
+internal fun AdminActivity.aiPrefs() = getSharedPreferences("ai", Context.MODE_PRIVATE)
 
 @Composable
 fun AdminActivity.AiPage() {
@@ -89,56 +94,14 @@ fun AdminActivity.AiPage() {
     var model by remember { mutableStateOf(aiPrefs().getString("model", "")!!) }
     var request by remember { mutableStateOf("") }
     var proposal by remember { mutableStateOf<Proposal?>(null) }
-    var branch by remember { mutableStateOf(aiPrefs().getString("branch", "")!!) }
-    var result by remember { mutableStateOf("") }
+    val speak = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (heard != null) request = (request + " " + heard).trim().take(2000)
+    }
 
     fun choose(name: String) {
         model = name
         aiPrefs().edit().putString("model", name).apply()
-    }
-
-    fun finish() {
-        aiPrefs().edit().remove("branch").remove("summary").apply()
-        branch = ""
-        result = ""
-    }
-
-    if (branch.isNotEmpty()) {
-        SoftPanel {
-            Text("Test mein hai", fontWeight = FontWeight.Bold)
-            Text(aiPrefs().getString("summary", "")!!, fontSize = 13.sp)
-            Text(
-                when (result) {
-                    "" -> "Tests mein lagbhag ek ghanta lagta hai. Result dekhne ke liye button dabao."
-                    "running" -> "Tests abhi chal rahe hain."
-                    "success" -> "Saare tests pass. Ab release kar sakte ho."
-                    else -> "Tests fail hue ($result). Ise hatao aur AI se dobara, saaf shabdon mein, maango."
-                },
-                fontSize = 13.sp,
-            )
-            OutlinedButton(onClick = { github("Dekh raha hoon…", { it.testResult(branch) }) { result = it } }, enabled = !busy) {
-                Text("Test result dekho")
-            }
-            if (result == "success") Button(
-                onClick = {
-                    github("Release ho raha hai…", { api ->
-                        check(api.testResult(branch) == "success") { "Tests dobara dekho" }
-                        api.merge(branch, "Owner-approved AI change from the admin app [skip ci]")
-                        api.buildAndPublish()
-                        runCatching { api.deleteBranch(branch) }
-                        TokenStore.record(this@AiPage, "AI change released")
-                    }) {
-                        finish()
-                        status = "Naya version ban raha hai; tests pass hone par users ko update aayega."
-                    }
-                },
-                enabled = !busy,
-            ) { Text("App mein daalo aur release karo") }
-            TextButton(onClick = { github("Hata raha hoon…", { it.deleteBranch(branch) }) { finish() } }, enabled = !busy) {
-                Text("Hatao")
-            }
-        }
-        return
     }
 
     SoftPanel {
@@ -166,6 +129,16 @@ fun AdminActivity.AiPage() {
             request, { request = it.take(2000) }, Modifier.fillMaxWidth(), maxLines = 8,
             label = { Text("Jaise: Videos screen par har video ka size dikhao") },
         )
+        OutlinedButton(onClick = {
+            val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            try {
+                speak.launch(ask)
+            } catch (e: ActivityNotFoundException) {
+                problem = "Is phone mein voice typing nahi mili. Keyboard ka mic button use karo."
+            }
+        }) { Text("🎤 Bolkar likho") }
         Button(
             onClick = {
                 val key = TokenStore.load(this@AiPage, KEY_SLOT) ?: return@Button
@@ -189,15 +162,7 @@ fun AdminActivity.AiPage() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        val name = "ai/change-${System.currentTimeMillis() / 1000}"
-                        github("Test ke liye bhej raha hoon…", { api ->
-                            api.createBranch(name)
-                            ready.files.forEach { (path, text) -> api.writeFile(path, text.toByteArray(), "AI change [skip ci]", name) }
-                            api.writeWhatsNew(ready.plan.summary.ifBlank { "• Sudhaar" }, name)
-                            api.testBranch(name)
-                        }) {
-                            aiPrefs().edit().putString("branch", name).putString("summary", ready.plan.summary).apply()
-                            branch = name
+                        sendToTest(ready.files, ready.plan.summary) {
                             proposal = null
                             request = ""
                         }

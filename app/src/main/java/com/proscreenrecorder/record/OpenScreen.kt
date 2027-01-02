@@ -1,5 +1,6 @@
 package com.proscreenrecorder.record
 
+import com.proscreenrecorder.ui.tr
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -20,7 +21,7 @@ internal fun Context.openScreen(intent: Intent, refused: () -> Unit = {}) {
             refused()
             Toast.makeText(
                 app,
-                "Your phone blocked this. In App info, allow pop-up windows from the background.",
+                tr("Your phone blocked this. In App info, allow pop-up windows from the background."),
                 Toast.LENGTH_LONG,
             ).show()
         }

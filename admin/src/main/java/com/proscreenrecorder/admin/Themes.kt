@@ -73,7 +73,7 @@ fun AdminActivity.ThemeStudio() {
             val index = draft.themes.indexOfFirst { it.id == saved.id }.takeIf { it >= 0 } ?: others.size
             edit(draft.copy(themes = others.toMutableList().apply { add(index, saved) }))
             editing = null
-            status = "Theme save ho gaya. App mein bhejne ke liye neeche \"Publish to app\" dabao."
+            status = "Theme save ho gaya. App mein bhejne ke liye ✎ menu mein \"Publish\" dabao."
         }
         return
     }
@@ -181,7 +181,7 @@ private fun AdminActivity.ThemeEditor(start: ThemeSpec, onCancel: () -> Unit, on
                     Button(onClick = { testing = false }) { Text("Band karo") }
                     Box(Modifier.padding(start = 12.dp)) { LightDarkChips(dark) { dark = it } }
                 }
-                HomePreview(draft, look)
+                AppPreview(look)
             }
         }
     }
@@ -237,4 +237,12 @@ private fun ColourPicker(title: String, start: String, onClose: () -> Unit, onPi
         confirmButton = { Button(onClick = { onPick(hex(colour)); onClose() }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
     )
+}
+
+@Composable
+fun LightDarkChips(dark: Boolean, onChange: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!dark, { onChange(false) }, { Text("Light") })
+        FilterChip(dark, { onChange(true) }, { Text("Dark") })
+    }
 }

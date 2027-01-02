@@ -61,6 +61,18 @@ jobs:
           echo "APP_VERSION=0.4.0-test.$((n + 1))" >> "$GITHUB_ENV"
           last=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
           [ -z "$last" ] || gh release download "$last" --repo "$GITHUB_REPOSITORY" -p 'ProScreenRecorder-*.apk' -O previous.apk
+      # What the admin app saves as name and logo must reach the built app.
+      - name: Check that a new name and logo reach the APK
+        run: |
+          [ -e branding/name.txt ] && exit 0
+          printf 'CI Brand Name' > branding/name.txt
+          gradle :app:assembleDebug
+          aapt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt
+          "$aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > badging.txt
+          grep -q "application-label:'CI Brand Name'" badging.txt
+          grep -q "ic_brand" badging.txt
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q brand_logo
+          rm branding/name.txt badging.txt
       - run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
       - name: Enable KVM
         run: |
@@ -91,6 +103,14 @@ jobs:
           disk-size: 16384M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
           script: python3 scripts/launch_test.py
+      - name: Keep screenshots and logs of this run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 5
+          if-no-files-found: ignore
       - name: Save screenshots to the ci-shots branch
         if: always() && github.ref == 'refs/heads/main'
         run: |

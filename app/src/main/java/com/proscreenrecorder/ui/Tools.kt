@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -57,15 +56,15 @@ fun ToolsScreen() {
     Screen("Device") {
         Panel(
             device.model,
-            listOf("Chipset ID" to device.cpu, "Display" to device.display, "Refresh" to device.refresh, "Android" to device.os),
+            listOf("Processor" to device.cpu, "Display" to device.display, "Refresh" to device.refresh, "Android" to device.os),
         )
         GlowCard {
             val used = 1f - memory.first.toFloat() / memory.second
-            Text("Memory in use ${(used * 100).toInt()}%", fontWeight = FontWeight.Bold)
+            Text(tr("Memory in use %s", "${(used * 100).toInt()}%"), fontWeight = FontWeight.Bold)
             LinearProgressIndicator(progress = { used }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(10.dp))
             Spacer(Modifier.height(8.dp))
-            Text("${Formatter.formatFileSize(context, memory.first)} available of ${Formatter.formatFileSize(context, memory.second)}")
-            Text("${Formatter.formatFileSize(context, library.freeBytes())} storage free")
+            Text(tr("%s available of %s", Formatter.formatFileSize(context, memory.first), Formatter.formatFileSize(context, memory.second)))
+            Text(tr("%s storage free", Formatter.formatFileSize(context, library.freeBytes())))
         }
         Panel("PROCESSOR & GRAPHICS", details)
         Panel(

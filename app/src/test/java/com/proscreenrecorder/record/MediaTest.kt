@@ -89,7 +89,7 @@ class MediaTest {
         // Android 11 and later: only free storage limits the length.
         assertNull(Limits.stopReason(Limits.MAX_FILE * 5, plenty, Limits.maxFile(34)))
         assertEquals(Limits.MAX_FILE, Limits.maxFile(29))
-        assertEquals(1_625L, Limits.minutes(plenty, 8, true, Limits.maxFile(30))); // (100 GB - 0.5 GB) at 8.16 Mbps
+        assertEquals(1_630L, Limits.minutes(plenty, 8, true, Limits.maxFile(30))) // (100 GB - 0.2 GB) at 8.16 Mbps
     }
 
     @Test

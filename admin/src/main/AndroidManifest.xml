@@ -4,13 +4,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:name=".ProApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_admin"
         android:label="PSR Admin"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
-            android:name=".AdminActivity"
+            android:name=".admin.AdminActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

@@ -36,17 +36,19 @@ data class DeviceInfo(
             screen.getRealSize(size)
             val memory = ActivityManager.MemoryInfo()
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-            val soc = if (Build.VERSION.SDK_INT >= 31) {
-                listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL).filter { it != Build.UNKNOWN }.joinToString(" ")
+            val chip = if (Build.VERSION.SDK_INT >= 31) {
+                ChipNames.name(Build.SOC_MANUFACTURER, Build.SOC_MODEL, Build.HARDWARE)
             } else {
-                ""
+                ChipNames.name("", "", Build.HARDWARE)
             }
+            // The panel's fastest mode; the current rate drops to save battery on many phones.
+            val hertz = screen.supportedModes.maxOfOrNull { it.refreshRate } ?: screen.refreshRate
             val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
             return DeviceInfo(
                 model = modelName(context, maker),
                 display = "${size.x} x ${size.y}",
-                cpu = soc.ifBlank { Build.HARDWARE },
-                refresh = "${screen.refreshRate.roundToInt()} Hz",
+                cpu = chip,
+                refresh = "${hertz.roundToInt()} Hz",
                 // Android reports usable memory, which is a little under the advertised figure.
                 ram = ramText(memory),
                 os = "Android ${Build.VERSION.RELEASE}",
@@ -97,7 +99,7 @@ data class DeviceInfo(
                 PowerManager.THERMAL_STATUS_NONE -> "Normal"
                 PowerManager.THERMAL_STATUS_LIGHT -> "Slightly warm"
                 PowerManager.THERMAL_STATUS_MODERATE -> "Warm"
-                else -> "Hot: performance may drop"
+                else -> "Hot"
             }
             val hardware = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
                 .filter { it.isEncoder && it.isHardwareAccelerated }

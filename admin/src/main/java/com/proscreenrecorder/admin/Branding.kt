@@ -2,6 +2,9 @@ package com.proscreenrecorder.admin
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,7 +29,7 @@ import java.io.ByteArrayOutputStream
 
 private const val LOGO_PATH = "branding/res/drawable-nodpi/brand_logo.png"
 private const val NAME_PATH = "branding/name.txt"
-private const val LOGO_SIZE = 432
+private const val LOGO_SIZE = 864
 
 /** The middle square of the chosen picture, shrunk to icon size. */
 private fun squareLogo(activity: AdminActivity, uri: Uri): Bitmap? = runCatching {
@@ -37,7 +40,15 @@ private fun squareLogo(activity: AdminActivity, uri: Uri): Bitmap? = runCatching
     val full = activity.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, options) }!!
     val side = minOf(full.width, full.height)
     val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
-    Bitmap.createScaledBitmap(square, LOGO_SIZE, LOGO_SIZE, true)
+    // Launchers cut icons into circles and squircles: keep the picture inside the part they show,
+    // on its own corner colour.
+    val framed = Bitmap.createBitmap(LOGO_SIZE, LOGO_SIZE, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(framed)
+    val corner = square.getPixel(1, 1)
+    canvas.drawColor(if (android.graphics.Color.alpha(corner) < 255) android.graphics.Color.WHITE else corner)
+    val edge = (LOGO_SIZE * 0.18f).toInt()
+    canvas.drawBitmap(square, null, Rect(edge, edge, LOGO_SIZE - edge, LOGO_SIZE - edge), Paint(Paint.FILTER_BITMAP_FLAG))
+    framed
 }.getOrNull()
 
 @Composable
@@ -63,7 +74,7 @@ fun AdminActivity.BrandPage() {
         )
         Button(
             onClick = {
-                val newName = name.trim()
+                val newName = name.filterNot { it in "<>&\"'@?\\{}$" }.trim()
                 val picture = logo
                 github("Save ho raha hai…", { api ->
                     if (newName.isNotEmpty()) api.writeFile(NAME_PATH, newName.toByteArray(), "App name from the admin app [skip ci]")
@@ -75,7 +86,11 @@ fun AdminActivity.BrandPage() {
                         "• App ka naya naam: $newName".takeIf { newName.isNotEmpty() },
                         "• App ka naya logo".takeIf { picture != null },
                     ).joinToString("\n")
-                    api.writeWhatsNew(what, "main")
+                    val english = listOfNotNull(
+                        "• New app name: $newName".takeIf { newName.isNotEmpty() },
+                        "• New app logo".takeIf { picture != null },
+                    ).joinToString("\n")
+                    api.writeWhatsNew(what, "main", english)
                     api.buildAndPublish()
                     TokenStore.record(this@BrandPage, what.replace("\n", "; "))
                 }) {
@@ -83,7 +98,7 @@ fun AdminActivity.BrandPage() {
                     if (newName.isNotEmpty()) edit(draft.copy(appTitle = newName))
                     name = ""
                     logo = null
-                    status = "Save ho gaya, naya version ban raha hai. App ke andar ke heading ke liye \"Publish to app\" bhi dabao."
+                    status = "Save ho gaya, naya version ban raha hai. App ke andar ke heading ke liye ✎ menu mein \"Publish\" bhi dabao."
                 }
             },
             enabled = !busy && (name.isNotBlank() || logo != null),

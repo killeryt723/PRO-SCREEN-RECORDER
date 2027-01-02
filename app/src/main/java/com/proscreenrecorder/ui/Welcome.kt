@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +64,7 @@ fun NameField(value: String, onChange: (String) -> Unit) {
 fun Welcome(onDone: () -> Unit) {
     val context = LocalContext.current
     var typed by rememberSaveable { mutableStateOf("") }
+    var languages by rememberSaveable { mutableStateOf(false) }
     ThemedBackground {
         Box(
             Modifier.fillMaxSize().background(LocalPreset.current.backgroundTop)
@@ -71,6 +72,9 @@ fun Welcome(onDone: () -> Unit) {
                 .safeDrawingPadding().imePadding(),
         ) {
             ThemeToggle(Modifier.align(Alignment.TopEnd).padding(16.dp))
+            TextButton(onClick = { languages = true }, Modifier.align(Alignment.TopStart).padding(16.dp)) {
+                androidx.compose.material3.Text("🌐 " + Words.language.label)
+            }
             androidx.compose.foundation.layout.Column(
                 Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -88,5 +92,13 @@ fun Welcome(onDone: () -> Unit) {
                 }
             }
         }
+    }
+    if (languages) {
+        AlertDialog(
+            onDismissRequest = { languages = false },
+            title = { Text("Language") },
+            text = { LanguageList { languages = false } },
+            confirmButton = { TextButton(onClick = { languages = false }) { Text("OK") } },
+        )
     }
 }
